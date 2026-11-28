@@ -127,7 +127,7 @@
 <body>
 
   <header>
-    <h1>📡 RADAR TERMINAL</h1>
+    <h1>📡 RADAR TERMINAL v4</h1>
     <div class="controles">
       <span id="estado">Conectando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Activar alerta</button>
@@ -157,10 +157,9 @@
   </main>
 
   <script>
-    // Tu Cloudflare Worker configurado
     const MI_WORKER_URL = "https://radar-bridge.miguelcidyevenes.workers.dev";
 
-    // Coordenadas Aeropuerto Carriel Sur
+    // Coordenadas Aeropuerto Carriel Sur (SCIE)
     const AEROPUERTO_LAT = -36.7727;
     const AEROPUERTO_LON = -73.0631;
     const RADIO_KM = 50;
@@ -242,7 +241,11 @@
       const url = `${MI_WORKER_URL}?lat=${AEROPUERTO_LAT}&lon=${AEROPUERTO_LON}&dist=${RADIO_NM}&_=${Date.now()}`;
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      const texto = await res.text();
+      if (!texto || !texto.trim().startsWith("{")) {
+        return { ac: [], error: "Respuesta vacía" };
+      }
+      return JSON.parse(texto);
     }
 
     async function actualizarRadar() {
@@ -255,6 +258,11 @@
       try {
         const datos = await obtenerDatosRadar();
 
+        if (datos.error) {
+          estadoEl.textContent = "🟡 Reintentando red...";
+          return;
+        }
+
         const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         estadoEl.textContent = `🟢 ${ahora}`;
 
@@ -264,10 +272,11 @@
           a.alt_baro <= ALTITUD_MAX_PIES
         );
 
+        // Captura vuelos descendiendo o muy bajos en aproximación final (incluso si baro_rate llega en 0)
         const aterrizajes = aeronaves
           .filter(a => {
             const tasa = a.baro_rate || 0;
-            return tasa < -150 || (a.alt_baro < 3000 && tasa <= 150);
+            return tasa < -120 || (a.alt_baro < 4500 && tasa <= 200);
           })
           .map(formatearAvion)
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
@@ -352,7 +361,5 @@
     }
 
     actualizarRadar();
-    setInterval(actualizarRadar, INTERVALO_MS);
-  </script>
-</body>
-</html>
+    setInterval(actualizar
+    
