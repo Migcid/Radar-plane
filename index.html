@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monitor de Aterrizajes y Despegues</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 1.1rem; color: #38bdf8; letter-spacing: 0.5px; }
+    #estado { font-size: 0.8rem; color: #94a3b8; }
+
+    /* Contenedor responsivo: 1 columna en vertical, 2 columnas en horizontal */
+    .grid-secciones {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      flex: 1;
+    }
+    @media (min-width: 700px) {
+      .grid-secciones {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .seccion {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+    }
+    .seccion-titulo {
+      font-size: 1rem;
+      font-weight: 700;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .titulo-aterrizaje { color: #4ade80; }
+    .titulo-despegue { color: #fbbf24; }
+    .contador {
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 0.8rem;
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+
+    .lista-vuelos { display: flex; flex-direction: column; gap: 10px; }
+
+    .tarjeta {
+      background: #1e293b;
+      border-left: 5px solid #22c55e;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tarjeta.final { border-left-color: #ef4444; background: #271c24; }
+    .tarjeta.despegue { border-left-color: #f59e0b; }
+
+    .vuelo-info h3 { font-size: 1.45rem; font-weight: 800; color: #ffffff; }
+    .vuelo-info p { font-size: 0.88rem; color: #cbd5e1; margin-top: 2px; }
+    .telemetria { text-align: right; }
+    .distancia { font-size: 1.25rem; font-weight: 700; color: #38bdf8; }
+    .altitud { font-size: 0.82rem; color: #94a3b8; margin-top: 2px; }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #4ade80;
+      margin-top: 5px;
+      font-weight: 600;
+    }
+    .tarjeta.final .badge { color: #f87171; }
+    .tarjeta.despegue .badge { color: #fbbf24; }
+
+    .vacio {
+      text-align: center;
+      padding: 30px 10px;
+      color: #64748b;
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>📡 RADAR TERMINAL (50 KM)</h1>
+    <span id="estado">Iniciando...</span>
+  </header>
+
+  <main class="grid-secciones">
+    <!-- SECCIÓN 1: ATERRIZAJES -->
+    <section class="seccion">
+      <div class="seccion-titulo titulo-aterrizaje">
+        <span>🛬 ATERRIZAJES</span>
+        <span id="count-aterrizajes" class="contador">0</span>
+      </div>
+      <div id="lista-aterrizajes" class="lista-vuelos">
+        <div class="vacio">Buscando llegadas...</div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: DESPEGUES -->
+    <section class="seccion">
+      <div class="seccion-titulo titulo-despegue">
+        <span>🛫 DESPEGUES</span>
+        <span id="count-despegues" class="contador">0</span>
+      </div>
+      <div id="lista-despegues" class="lista-vuelos">
+        <div class="vacio">Buscando salidas...</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // --- CONFIGURACIÓN DEL AEROPUERTO (Carriel Sur, Concepción) ---
+    const AEROPUERTO_LAT = -36.7727;
+    const AEROPUERTO_LON = -73.0631;
+    const RADIO_KM = 50;
+    const RADIO_NM = Math.round(RADIO_KM * 0.539957); // ~27 NM
+    const ALTITUD_MAX_PIES = 12000; // Rango vertical para capturar salidas y llegadas
+    const INTERVALO_MS = 10000;     // Refresco cada 10 segundos
+
+    function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatearAvion(avion) {
+      const distKm = calcularDistanciaKm(AEROPUERTO_LAT, AEROPUERTO_LON, avion.lat, avion.lon);
+      return {
+        vuelo: (avion.flight || avion.r || "Vuelo Privado").trim(),
+        modelo: avion.t || "Aeronave",
+        matricula: avion.r || "",
+        altitudPies: avion.alt_baro,
+        altitudMetros: Math.round(avion.alt_baro * 0.3048),
+        tasaVertical: avion.baro_rate || 0,
+        velocidadNudos: Math.round(avion.gs || 0),
+        distanciaKm: distKm
+      };
+    }
+
+    async function actualizarRadar() {
+      const estadoEl = document.getElementById("estado");
+      const listaAterrizajesEl = document.getElementById("lista-aterrizajes");
+      const listaDespeguesEl = document.getElementById("lista-despegues");
+      const countAterrizajesEl = document.getElementById("count-aterrizajes");
+      const countDespeguesEl = document.getElementById("count-despegues");
+
+      try {
+        const url = `https://api.adsb.lol/v2/point/${AEROPUERTO_LAT}/${AEROPUERTO_LON}/${RADIO_NM}`;
+        const respuesta = await fetch(url);
+        const datos = await respuesta.json();
+
+        const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        estadoEl.textContent = `Actualizado: ${ahora}`;
+
+        const aeronaves = (datos.ac || []).filter(a =>
+          typeof a.alt_baro === "number" &&
+          a.lat && a.lon &&
+          a.alt_baro <= ALTITUD_MAX_PIES
+        );
+
+        // 1. CLASIFICAR ATERRIZAJES: descendiendo (< -150 ft/min) o volando muy bajo sin subir
+        const aterrizajes = aeronaves
+          .filter(a => {
+            const tasa = a.baro_rate || 0;
+            return tasa < -150 || (a.alt_baro < 3000 && tasa <= 150);
+          })
+          .map(formatearAvion)
+          .sort((a, b) => a.distanciaKm - b.distanciaKm);
+
+        // 2. CLASIFICAR DESPEGUES: ascendiendo activamente (> +250 ft/min)
+        const despegues = aeronaves
+          .filter(a => (a.baro_rate || 0) > 250)
+          .map(formatearAvion)
+          .sort((a, b) => a.distanciaKm - b.distanciaKm);
+
+        // Actualizar contadores
+        countAterrizajesEl.textContent = aterrizajes.length;
+        countDespeguesEl.textContent = despegues.length;
+
+        // Renderizar Aterrizajes
+        if (aterrizajes.length === 0) {
+          listaAterrizajesEl.innerHTML = `<div class="vacio">Sin vuelos en aproximación</div>`;
+        } else {
+          listaAterrizajesEl.innerHTML = aterrizajes.map(v => {
+            const esFinal = v.distanciaKm < 12 && v.altitudPies < 3000;
+            const etiqueta = esFinal ? "🔴 EN FINAL" : "🟢 DESCENDIENDO";
+            return `
+              <div class="tarjeta ${esFinal ? 'final' : ''}">
+                <div class="vuelo-info">
+                  <h3>${v.vuelo}</h3>
+                  <p>Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `(${v.matricula})` : ''}</p>
+                  <span class="badge">${etiqueta} (${v.tasaVertical} ft/min)</span>
+                </div>
+                <div class="telemetria">
+                  <div class="distancia">${v.distanciaKm.toFixed(1)} km</div>
+                  <div class="altitud">${v.altitudPies.toLocaleString()} ft (${v.altitudMetros} m)</div>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        // Renderizar Despegues
+        if (despegues.length === 0) {
+          listaDespeguesEl.innerHTML = `<div class="vacio">Sin vuelos despegando</div>`;
+        } else {
+          listaDespeguesEl.innerHTML = despegues.map(v => {
+            const recienDespegado = v.distanciaKm < 10 && v.altitudPies < 3500;
+            const etiqueta = recienDespegado ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
+            return `
+              <div class="tarjeta despegue">
+                <div class="vuelo-info">
+                  <h3>${v.vuelo}</h3>
+                  <p>Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `(${v.matricula})` : ''}</p>
+                  <span class="badge">${etiqueta} (+${v.tasaVertical} ft/min)</span>
+                </div>
+                <div class="telemetria">
+                  <div class="distancia">${v.distanciaKm.toFixed(1)} km</div>
+                  <div class="altitud">${v.altitudPies.toLocaleString()} ft (${v.altitudMetros} m)</div>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+      } catch (error) {
+        estadoEl.textContent = "Sin conexión, reintentando...";
+      }
+    }
+
+    actualizarRadar();
+    setInterval(actualizarRadar, INTERVALO_MS);
+  </script>
+</body>
+</html>
