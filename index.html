@@ -22,11 +22,29 @@
       border-bottom: 1px solid #1e293b;
       padding-bottom: 10px;
       margin-bottom: 16px;
+      gap: 10px;
     }
-    h1 { font-size: 1.1rem; color: #38bdf8; letter-spacing: 0.5px; }
-    #estado { font-size: 0.8rem; color: #94a3b8; }
+    h1 { font-size: 1.05rem; color: #38bdf8; letter-spacing: 0.5px; }
+    .controles { display: flex; align-items: center; gap: 10px; }
+    #estado { font-size: 0.78rem; color: #94a3b8; }
 
-    /* Contenedor responsivo: 1 columna en vertical, 2 columnas en horizontal */
+    #btn-audio {
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    #btn-audio.activo {
+      background: #064e3b;
+      color: #34d399;
+      border-color: #10b981;
+    }
+
     .grid-secciones {
       display: grid;
       grid-template-columns: 1fr;
@@ -34,9 +52,7 @@
       flex: 1;
     }
     @media (min-width: 700px) {
-      .grid-secciones {
-        grid-template-columns: 1fr 1fr;
-      }
+      .grid-secciones { grid-template-columns: 1fr 1fr; }
     }
 
     .seccion {
@@ -112,11 +128,13 @@
 
   <header>
     <h1>📡 RADAR TERMINAL (50 KM)</h1>
-    <span id="estado">Iniciando...</span>
+    <div class="controles">
+      <span id="estado">Iniciando...</span>
+      <button id="btn-audio" onclick="alternarAudio()">🔇 Activar alerta</button>
+    </div>
   </header>
 
   <main class="grid-secciones">
-    <!-- SECCIÓN 1: ATERRIZAJES -->
     <section class="seccion">
       <div class="seccion-titulo titulo-aterrizaje">
         <span>🛬 ATERRIZAJES</span>
@@ -127,7 +145,6 @@
       </div>
     </section>
 
-    <!-- SECCIÓN 2: DESPEGUES -->
     <section class="seccion">
       <div class="seccion-titulo titulo-despegue">
         <span>🛫 DESPEGUES</span>
@@ -140,13 +157,58 @@
   </main>
 
   <script>
-    // --- CONFIGURACIÓN DEL AEROPUERTO (Carriel Sur, Concepción) ---
     const AEROPUERTO_LAT = -36.7727;
     const AEROPUERTO_LON = -73.0631;
     const RADIO_KM = 50;
-    const RADIO_NM = Math.round(RADIO_KM * 0.539957); // ~27 NM
-    const ALTITUD_MAX_PIES = 12000; // Rango vertical para capturar salidas y llegadas
-    const INTERVALO_MS = 10000;     // Refresco cada 10 segundos
+    const RADIO_NM = Math.round(RADIO_KM * 0.539957);
+    const ALTITUD_MAX_PIES = 12000;
+    const INTERVALO_MS = 10000;
+
+    let audioHabilitado = false;
+    let audioCtx = null;
+    const avionesNotificados = new Set();
+
+    function alternarAudio() {
+      const btn = document.getElementById("btn-audio");
+      if (!audioHabilitado) {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        audioHabilitado = true;
+        btn.textContent = "🔊 Alerta ON";
+        btn.classList.add("activo");
+        reproducirChime();
+      } else {
+        audioHabilitado = false;
+        btn.textContent = "🔇 Activar alerta";
+        btn.classList.remove("activo");
+      }
+    }
+
+    function reproducirChime() {
+      if (!audioHabilitado || !audioCtx) return;
+      const ahora = audioCtx.currentTime;
+      const notas = [
+        { freq: 880, inicio: ahora, duracion: 0.25 },
+        { freq: 659.25, inicio: ahora + 0.22, duracion: 0.45 }
+      ];
+      notas.forEach(n => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(n.freq, n.inicio);
+        gain.gain.setValueAtTime(0.001, n.inicio);
+        gain.gain.exponentialRampToValueAtTime(0.3, n.inicio + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, n.inicio + n.duracion);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(n.inicio);
+        osc.stop(n.inicio + n.duracion);
+      });
+    }
 
     function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
       const R = 6371;
@@ -161,15 +223,35 @@
     function formatearAvion(avion) {
       const distKm = calcularDistanciaKm(AEROPUERTO_LAT, AEROPUERTO_LON, avion.lat, avion.lon);
       return {
+        hex: avion.hex,
         vuelo: (avion.flight || avion.r || "Vuelo Privado").trim(),
         modelo: avion.t || "Aeronave",
         matricula: avion.r || "",
         altitudPies: avion.alt_baro,
         altitudMetros: Math.round(avion.alt_baro * 0.3048),
         tasaVertical: avion.baro_rate || 0,
-        velocidadNudos: Math.round(avion.gs || 0),
         distanciaKm: distKm
       };
+    }
+
+    // Consulta con puente CORS y respaldo automático
+    async function consultarRadarConRespaldo() {
+      const fuentes = [
+        `https://corsproxy.io/?url=${encodeURIComponent(`https://api.adsb.lol/v2/point/${AEROPUERTO_LAT}/${AEROPUERTO_LON}/${RADIO_NM}`)}`,
+        `https://corsproxy.io/?url=${encodeURIComponent(`https://api.airplanes.live/v2/point/${AEROPUERTO_LAT}/${AEROPUERTO_LON}/${RADIO_NM}`)}`
+      ];
+
+      for (const url of fuentes) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            return await res.json();
+          }
+        } catch (e) {
+          // Si falla la primera fuente, pasa a la siguiente
+        }
+      }
+      throw new Error("Todas las fuentes fallaron");
     }
 
     async function actualizarRadar() {
@@ -180,12 +262,10 @@
       const countDespeguesEl = document.getElementById("count-despegues");
 
       try {
-        const url = `https://api.adsb.lol/v2/point/${AEROPUERTO_LAT}/${AEROPUERTO_LON}/${RADIO_NM}`;
-        const respuesta = await fetch(url);
-        const datos = await respuesta.json();
+        const datos = await consultarRadarConRespaldo();
 
         const ahora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        estadoEl.textContent = `Actualizado: ${ahora}`;
+        estadoEl.textContent = `🟢 ${ahora}`;
 
         const aeronaves = (datos.ac || []).filter(a =>
           typeof a.alt_baro === "number" &&
@@ -193,7 +273,6 @@
           a.alt_baro <= ALTITUD_MAX_PIES
         );
 
-        // 1. CLASIFICAR ATERRIZAJES: descendiendo (< -150 ft/min) o volando muy bajo sin subir
         const aterrizajes = aeronaves
           .filter(a => {
             const tasa = a.baro_rate || 0;
@@ -202,22 +281,31 @@
           .map(formatearAvion)
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
-        // 2. CLASIFICAR DESPEGUES: ascendiendo activamente (> +250 ft/min)
         const despegues = aeronaves
           .filter(a => (a.baro_rate || 0) > 250)
           .map(formatearAvion)
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
-        // Actualizar contadores
         countAterrizajesEl.textContent = aterrizajes.length;
         countDespeguesEl.textContent = despegues.length;
 
-        // Renderizar Aterrizajes
+        let sonarAlerta = false;
+        const hexActualesEnFinal = new Set();
+
         if (aterrizajes.length === 0) {
           listaAterrizajesEl.innerHTML = `<div class="vacio">Sin vuelos en aproximación</div>`;
         } else {
           listaAterrizajesEl.innerHTML = aterrizajes.map(v => {
             const esFinal = v.distanciaKm < 12 && v.altitudPies < 3000;
+
+            if (esFinal) {
+              hexActualesEnFinal.add(v.hex);
+              if (!avionesNotificados.has(v.hex)) {
+                avionesNotificados.add(v.hex);
+                sonarAlerta = true;
+              }
+            }
+
             const etiqueta = esFinal ? "🔴 EN FINAL" : "🟢 DESCENDIENDO";
             return `
               <div class="tarjeta ${esFinal ? 'final' : ''}">
@@ -235,7 +323,16 @@
           }).join("");
         }
 
-        // Renderizar Despegues
+        for (const hexGuardado of avionesNotificados) {
+          if (!hexActualesEnFinal.has(hexGuardado)) {
+            avionesNotificados.delete(hexGuardado);
+          }
+        }
+
+        if (sonarAlerta) {
+          reproducirChime();
+        }
+
         if (despegues.length === 0) {
           listaDespeguesEl.innerHTML = `<div class="vacio">Sin vuelos despegando</div>`;
         } else {
@@ -259,7 +356,7 @@
         }
 
       } catch (error) {
-        estadoEl.textContent = "Sin conexión, reintentando...";
+        estadoEl.textContent = "Reintentando conexión...";
       }
     }
 
