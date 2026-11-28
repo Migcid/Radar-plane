@@ -127,7 +127,7 @@
 <body>
 
   <header>
-    <h1>📡 RADAR TERMINAL v3</h1>
+    <h1>📡 RADAR TERMINAL</h1>
     <div class="controles">
       <span id="estado">Conectando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Activar alerta</button>
@@ -157,12 +157,16 @@
   </main>
 
   <script>
+    // Tu Cloudflare Worker configurado
+    const MI_WORKER_URL = "https://radar-bridge.miguelcidyevenes.workers.dev";
+
+    // Coordenadas Aeropuerto Carriel Sur
     const AEROPUERTO_LAT = -36.7727;
     const AEROPUERTO_LON = -73.0631;
     const RADIO_KM = 50;
     const RADIO_NM = Math.round(RADIO_KM * 0.539957); // ~27 NM
     const ALTITUD_MAX_PIES = 12000;
-    const INTERVALO_MS = 12000;
+    const INTERVALO_MS = 10000;
 
     let audioHabilitado = false;
     let audioCtx = null;
@@ -235,34 +239,10 @@
     }
 
     async function obtenerDatosRadar() {
-      // Añadimos un parámetro anti-caché (_t) para que el puente siempre traiga datos en vivo
-      const timestamp = Date.now();
-      const apiDestino = `https://api.adsb.lol/v2/point/${AEROPUERTO_LAT}/${AEROPUERTO_LON}/${RADIO_NM}?_=${timestamp}`;
-      const apiRespaldo = `https://api.airplanes.live/v2/point/${AEROPUERTO_LAT}/${AEROPUERTO_LON}/${RADIO_NM}?_=${timestamp}`;
-
-      const rutas = [
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(apiDestino)}`,
-        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(apiDestino)}`,
-        `https://api.allorigins.win/raw?url=${encodeURIComponent(apiRespaldo)}`
-      ];
-
-      let ultimoError = "";
-      for (const ruta of rutas) {
-        try {
-          const res = await fetch(ruta, { cache: "no-store" });
-          if (!res.ok) {
-            ultimoError = `HTTP ${res.status}`;
-            continue;
-          }
-          const json = await res.json();
-          if (json && Array.isArray(json.ac)) {
-            return json;
-          }
-        } catch (err) {
-          ultimoError = err.message || "Bloqueo CORS";
-        }
-      }
-      throw new Error(ultimoError || "Sin respuesta");
+      const url = `${MI_WORKER_URL}?lat=${AEROPUERTO_LAT}&lon=${AEROPUERTO_LON}&dist=${RADIO_NM}&_=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
     }
 
     async function actualizarRadar() {
