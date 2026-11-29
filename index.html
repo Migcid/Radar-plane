@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Radar Visual Santiago (SCEL) - 100 KM</title>
-  <!-- Librería gratuita de mapas Leaflet -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- CDN rápido de Cloudflare para Leaflet -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -48,7 +48,6 @@
       border-color: #10b981;
     }
 
-    /* Contenedor del Mapa */
     #mapa-contenedor {
       position: relative;
       width: 100%;
@@ -57,6 +56,7 @@
       overflow: hidden;
       border: 1px solid #1e293b;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      background: #0f172a;
     }
     #mapa { width: 100%; height: 100%; background: #0f172a; }
 
@@ -78,7 +78,6 @@
     .leyenda-item { display: flex; align-items: center; gap: 4px; }
     .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
-    /* Estilos de marcadores de avión */
     .avion-marker {
       display: flex;
       flex-direction: column;
@@ -102,7 +101,6 @@
       white-space: nowrap;
     }
 
-    /* Popup oscuro de Leaflet */
     .leaflet-popup-content-wrapper, .leaflet-popup-tip {
       background: #1e293b;
       color: #f8fafc;
@@ -110,7 +108,6 @@
     }
     .leaflet-popup-content { margin: 10px 12px; font-size: 0.84rem; line-height: 1.4; }
 
-    /* Secciones inferiores */
     .grid-secciones {
       display: grid;
       grid-template-columns: 1fr;
@@ -219,14 +216,13 @@
 <body>
 
   <header>
-    <h1>📡 RADAR VISUAL SCEL</h1>
+    <h1>📡 RADAR SCEL v8</h1>
     <div class="controles">
       <span id="estado">Conectando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Alerta</button>
     </div>
   </header>
 
-  <!-- MAPA INTERACTIVO -->
   <div id="mapa-contenedor">
     <div id="mapa"></div>
     <div class="leyenda-mapa">
@@ -237,7 +233,6 @@
     </div>
   </div>
 
-  <!-- LISTAS DE VUELOS -->
   <main class="grid-secciones">
     <section class="seccion">
       <div class="seccion-titulo titulo-aterrizaje">
@@ -271,35 +266,47 @@
     const ALTITUD_MAX_PIES = 18000;
     const INTERVALO_MS = 12000;
 
-    // --- INICIALIZAR MAPA LEAFLET ---
-    const mapa = L.map("mapa", { zoomControl: false }).setView([AEROPUERTO_LAT, AEROPUERTO_LON], 9);
-
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: "abcd",
-      maxZoom: 18
-    }).addTo(mapa);
-
-    // Marcador del Aeropuerto y círculo de alcance (100 km)
-    L.circle([AEROPUERTO_LAT, AEROPUERTO_LON], {
-      color: "#38bdf8",
-      weight: 1,
-      dashArray: "5, 5",
-      fillColor: "#38bdf8",
-      fillOpacity: 0.04,
-      radius: RADIO_KM * 1000
-    }).addTo(mapa);
-
-    L.circleMarker([AEROPUERTO_LAT, AEROPUERTO_LON], {
-      radius: 6,
-      color: "#38bdf8",
-      fillColor: "#0ea5e9",
-      fillOpacity: 1
-    }).addTo(mapa).bindPopup("<strong>Aeropuerto SCEL</strong><br>Santiago de Chile");
-
-    // Capa donde se dibujan y actualizan los aviones
-    const capaAviones = L.layerGroup().addTo(mapa);
+    // --- INICIALIZACIÓN SEGURA DEL MAPA ---
+    let mapa = null;
+    let capaAviones = null;
     const marcadoresPorHex = new Map();
+
+    try {
+      if (typeof L !== "undefined") {
+        mapa = L.map("mapa", { zoomControl: false }).setView([AEROPUERTO_LAT, AEROPUERTO_LON], 9);
+
+        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+          attribution: '&copy; OpenStreetMap &copy; CARTO',
+          subdomains: "abcd",
+          maxZoom: 18
+        }).addTo(mapa);
+
+        L.circle([AEROPUERTO_LAT, AEROPUERTO_LON], {
+          color: "#38bdf8",
+          weight: 1,
+          dashArray: "5, 5",
+          fillColor: "#38bdf8",
+          fillOpacity: 0.04,
+          radius: RADIO_KM * 1000
+        }).addTo(mapa);
+
+        L.circleMarker([AEROPUERTO_LAT, AEROPUERTO_LON], {
+          radius: 6,
+          color: "#38bdf8",
+          fillColor: "#0ea5e9",
+          fillOpacity: 1
+        }).addTo(mapa).bindPopup("<strong>Aeropuerto SCEL</strong><br>Santiago de Chile");
+
+        capaAviones = L.layerGroup().addTo(mapa);
+
+        // Asegurar que Leaflet recalcule el tamaño del contenedor
+        setTimeout(() => mapa.invalidateSize(), 300);
+      } else {
+        document.getElementById("mapa").innerHTML = "<div style='padding:20px;text-align:center;color:#94a3b8;'>Mapa no disponible (sin conexión a librería)</div>";
+      }
+    } catch (err) {
+      console.error("Error iniciando mapa:", err);
+    }
 
     function crearIconoAvion(rumbo, colorHex, codigoVuelo) {
       const rotacion = rumbo || 0;
@@ -320,6 +327,7 @@
     }
 
     function enfocarAvionEnMapa(hex) {
+      if (!mapa) return;
       const marcador = marcadoresPorHex.get(hex);
       if (marcador) {
         mapa.setView(marcador.getLatLng(), 11, { animate: true });
@@ -328,7 +336,6 @@
       }
     }
 
-    // Diccionario de aerolíneas
     const AEROLINEAS_ICAO = {
       "LAN": "LATAM Airlines", "LXP": "LATAM Express", "LPE": "LATAM Perú",
       "LAE": "LATAM Cargo", "TAM": "LATAM Brasil", "SKU": "SKY Airline",
@@ -481,39 +488,40 @@
           .map(a => formatearAvion(a, false))
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
-        // --- ACTUALIZAR MARCADORES EN EL MAPA ---
-        capaAviones.clearLayers();
-        marcadoresPorHex.clear();
+        // Actualizar mapa solo si cargó correctamente
+        if (mapa && capaAviones) {
+          capaAviones.clearLayers();
+          marcadoresPorHex.clear();
 
-        aterrizajes.forEach(v => {
-          const esFinal = !v.enTierra && v.distanciaKm < 15 && v.altitudPies < 4500;
-          const color = v.enTierra ? "#a855f7" : (esFinal ? "#ef4444" : "#22c55e");
-          const marcador = L.marker([v.lat, v.lon], {
-            icon: crearIconoAvion(v.rumbo, color, v.vuelo)
-          }).bindPopup(`
-            <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
-            📍 ${v.origen} ➔ ${v.destino}<br>
-            Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
-            Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
-          `);
-          marcador.addTo(capaAviones);
-          marcadoresPorHex.set(v.hex, marcador);
-        });
+          aterrizajes.forEach(v => {
+            const esFinal = !v.enTierra && v.distanciaKm < 15 && v.altitudPies < 4500;
+            const color = v.enTierra ? "#a855f7" : (esFinal ? "#ef4444" : "#22c55e");
+            const marcador = L.marker([v.lat, v.lon], {
+              icon: crearIconoAvion(v.rumbo, color, v.vuelo)
+            }).bindPopup(`
+              <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
+              📍 ${v.origen} ➔ ${v.destino}<br>
+              Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
+              Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
+            `);
+            marcador.addTo(capaAviones);
+            marcadoresPorHex.set(v.hex, marcador);
+          });
 
-        despegues.forEach(v => {
-          const marcador = L.marker([v.lat, v.lon], {
-            icon: crearIconoAvion(v.rumbo, "#f59e0b", v.vuelo)
-          }).bindPopup(`
-            <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
-            📍 ${v.origen} ➔ ${v.destino}<br>
-            Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
-            Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
-          `);
-          marcador.addTo(capaAviones);
-          marcadoresPorHex.set(v.hex, marcador);
-        });
+          despegues.forEach(v => {
+            const marcador = L.marker([v.lat, v.lon], {
+              icon: crearIconoAvion(v.rumbo, "#f59e0b", v.vuelo)
+            }).bindPopup(`
+              <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
+              📍 ${v.origen} ➔ ${v.destino}<br>
+              Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
+              Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
+            `);
+            marcador.addTo(capaAviones);
+            marcadoresPorHex.set(v.hex, marcador);
+          });
+        }
 
-        // --- ACTUALIZAR TARJETAS INFERIORES ---
         countAterrizajesEl.textContent = aterrizajes.length;
         countDespeguesEl.textContent = despegues.length;
 
@@ -560,15 +568,4 @@
                   <div class="detalles-avion">
                     Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `· Matrícula: ${v.matricula}` : ''}
                   </div>
-                  <span class="badge">${etiqueta}</span>
-                </div>
-                <div class="telemetria">
-                  <div class="distancia">${v.distanciaKm.toFixed(1)} km</div>
-                  <div class="altitud">${textoAltitud}</div>
-                </div>
-              </div>
-            `;
-          }).join("");
-        }
-
-        for (const hex
+       
