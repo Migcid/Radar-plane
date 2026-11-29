@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radar SCEL v10</title>
+  <title>Radar SCEL v11</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -53,6 +53,13 @@
       overflow: hidden;
     }
     svg#radar-svg { width: 100%; height: 100%; display: block; }
+    @keyframes pulso {
+      0% { r: 6; opacity: 1; }
+      100% { r: 16; opacity: 0; }
+    }
+    .anillo-pulso {
+      animation: pulso 1.4s infinite ease-out;
+    }
     .leyenda {
       position: absolute;
       bottom: 8px;
@@ -109,13 +116,33 @@
       display: flex;
       justify-content: space-between;
       gap: 8px;
+      cursor: pointer;
+      border-top: 1px solid transparent;
+      border-right: 1px solid transparent;
+      border-bottom: 1px solid transparent;
     }
     .tarjeta.final { border-left-color: #ef4444; background: #271c24; }
     .tarjeta.pista { border-left-color: #a855f7; background: #221c2e; }
     .tarjeta.despegue { border-left-color: #f59e0b; }
+    .tarjeta.seleccionada {
+      border-color: #38bdf8;
+      background: #172a45;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+    }
+    .info { flex: 1; }
     .info h3 { font-size: 1.2rem; font-weight: 800; color: #fff; }
     .aero { font-size: 0.82rem; font-weight: 700; color: #38bdf8; }
-    .det { font-size: 0.78rem; color: #cbd5e1; margin-top: 4px; }
+    .ruta {
+      margin-top: 5px;
+      padding: 4px 7px;
+      background: #0f172a;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+    .flecha { color: #38bdf8; margin: 0 4px; }
+    .det { font-size: 0.76rem; color: #94a3b8; margin-top: 5px; }
     .tel { text-align: right; min-width: 85px; }
     .dist { font-size: 1.15rem; font-weight: 800; color: #38bdf8; }
     .alt { font-size: 0.75rem; color: #94a3b8; margin-top: 2px; }
@@ -138,14 +165,14 @@
 <body>
 
   <header>
-    <h1>📡 RADAR SCEL v10</h1>
+    <h1>📡 RADAR SCEL v11</h1>
     <div class="controles">
       <span id="estado">Iniciando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Alerta</button>
     </div>
   </header>
 
-  <div class="radar-box">
+  <div id="radar-contenedor" class="radar-box">
     <svg id="radar-svg" viewBox="-115 -115 230 230">
       <circle cx="0" cy="0" r="100" fill="none" stroke="#1e3a5f" stroke-width="0.8" />
       <circle cx="0" cy="0" r="50" fill="none" stroke="#1e3a5f" stroke-width="0.6" stroke-dasharray="3,3" />
@@ -166,7 +193,7 @@
       <span><i class="dot" style="background:#ef4444"></i>Final</span>
       <span><i class="dot" style="background:#22c55e"></i>Aterrizando</span>
       <span><i class="dot" style="background:#f59e0b"></i>Despegando</span>
-      <span><i class="dot" style="background:#a855f7"></i>Pista</span>
+      <span><i class="dot" style="background:#38bdf8"></i>Seleccionado</span>
     </div>
   </div>
 
@@ -196,7 +223,6 @@
     const WORKER = "https://radar-bridge.miguelcidyevenes.workers.dev";
     const LAT0 = -33.3930;
     const LON0 = -70.7858;
-    const RADIO_KM = 100;
     const RADIO_NM = 54;
     const ALT_MAX = 18000;
 
@@ -223,6 +249,47 @@
     let audioOn = false;
     let audioCtx = null;
     const notificados = new Set();
+
+    // Estado de selección y caché de rutas
+    let hexSeleccionado = null;
+    let ultimosArr = [];
+    let ultimosDep = [];
+    const cacheRutas = new Map();
+    const rutasEnCurso = new Set();
+
+    function seleccionarVuelo(hex) {
+      hexSeleccionado = (hexSeleccionado === hex) ? null : hex;
+      renderizarTodo();
+      if (hexSeleccionado) {
+        document.getElementById("radar-contenedor").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    async function buscarRutaVuelo(callsign) {
+      if (!callsign || callsign.length < 4 || callsign.startsWith("CC-")) return;
+      if (cacheRutas.has(callsign) || rutasEnCurso.has(callsign)) return;
+
+      rutasEnCurso.add(callsign);
+      try {
+        const res = await fetch(`https://api.adsbdb.com/v0/callsign/${callsign}`);
+        if (res.ok) {
+          const json = await res.json();
+          const r = json?.response?.flightroute;
+          if (r && (r.origin || r.destination)) {
+            const orig = r.origin ? `${r.origin.municipality || r.origin.name} (${r.origin.iata_code || r.origin.icao_code})` : "Origen desc.";
+            const dest = r.destination ? `${r.destination.municipality || r.destination.name} (${r.destination.iata_code || r.destination.icao_code})` : "Destino desc.";
+            const aero = r.airline?.name || null;
+            cacheRutas.set(callsign, { orig, dest, aero });
+            renderizarTodo();
+          } else {
+            cacheRutas.set(callsign, null);
+          }
+        }
+      } catch (e) {
+      } finally {
+        rutasEnCurso.delete(callsign);
+      }
+    }
 
     function alternarAudio() {
       const btn = document.getElementById("btn-audio");
@@ -265,19 +332,29 @@
       return { dx, dy, dist };
     }
 
-    function getAero(vuelo) {
+    function getAero(vuelo, rutaInfo) {
+      if (rutaInfo && rutaInfo.aero) return rutaInfo.aero;
       const p = vuelo.slice(0, 3).toUpperCase();
       if (AEROLINEAS[p]) return AEROLINEAS[p];
       if (vuelo.startsWith("CC-")) return "Aviación Civil";
       return "Vuelo Privado";
     }
 
-    function mapear(a) {
+    function mapear(a, esArr) {
       const pos = coordsAKm(a.lat, a.lon);
       const tierra = a.alt_baro === "ground";
       const alt = tierra ? 1555 : a.alt_baro;
       const vuelo = (a.flight || a.r || "SIN ID").trim();
       const mod = a.t ? (MODELOS[a.t.toUpperCase()] || a.t) : "Aeronave";
+      const rutaInfo = cacheRutas.get(vuelo);
+
+      if (!cacheRutas.has(vuelo)) {
+        buscarRutaVuelo(vuelo);
+      }
+
+      const origen = rutaInfo ? rutaInfo.orig : (esArr ? "En ruta" : "Santiago (SCL)");
+      const destino = rutaInfo ? rutaInfo.dest : (esArr ? "Santiago (SCL)" : "En ascenso");
+
       return {
         hex: a.hex,
         dx: pos.dx,
@@ -285,7 +362,9 @@
         dist: pos.dist,
         rumbo: a.track || 0,
         vuelo: vuelo,
-        aero: getAero(vuelo),
+        aero: getAero(vuelo, rutaInfo),
+        origen: origen,
+        destino: destino,
         mod: mod,
         mat: a.r || "",
         tierra: tierra,
@@ -300,16 +379,84 @@
       let html = "";
       lista.forEach(v => {
         if (v.dist > 105) return;
+        const sel = (v.hex === hexSeleccionado);
         let col = colorTipo;
-        if (v.tierra) col = "#a855f7";
+        if (sel) col = "#38bdf8";
+        else if (v.tierra) col = "#a855f7";
         else if (colorTipo === "#22c55e" && v.dist < 15 && v.alt < 4500) col = "#ef4444";
 
-        html += `<g transform="translate(${v.dx.toFixed(1)}, ${v.dy.toFixed(1)})">`;
-        html += `<polygon points="0,-4 3,3 0,1.5 -3,3" fill="${col}" transform="rotate(${v.rumbo})" />`;
-        html += `<text x="4" y="2" fill="#f8fafc" font-size="5.5" font-weight="bold">${v.vuelo}</text>`;
+        const escala = sel ? 1.5 : 1;
+        html += `<g transform="translate(${v.dx.toFixed(1)}, ${v.dy.toFixed(1)})" style="cursor:pointer" onclick="seleccionarVuelo('${v.hex}')">`;
+        if (sel) {
+          html += `<circle cx="0" cy="0" r="8" fill="none" stroke="#38bdf8" stroke-width="1.2" class="anillo-pulso" />`;
+          html += `<circle cx="0" cy="0" r="7" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.8" />`;
+        }
+        html += `<polygon points="0,-4.5 3.2,3.2 0,1.5 -3.2,3.2" fill="${col}" transform="rotate(${v.rumbo}) scale(${escala})" />`;
+        html += `<text x="5" y="2" fill="${sel ? '#38bdf8' : '#f8fafc'}" font-size="${sel ? '6.8' : '5.5'}" font-weight="bold">${v.vuelo}</text>`;
         html += `</g>`;
       });
       return html;
+    }
+
+    function renderizarTodo() {
+      // Ordenar para que el avión seleccionado se dibuje encima de los demás
+      const arrOrd = [...ultimosArr].sort((a, b) => (a.hex === hexSeleccionado ? 1 : -1));
+      const depOrd = [...ultimosDep].sort((a, b) => (a.hex === hexSeleccionado ? 1 : -1));
+
+      document.getElementById("capa-aviones").innerHTML =
+        dibujarRadar(arrOrd, "#22c55e") + dibujarRadar(depOrd, "#f59e0b");
+
+      document.getElementById("cnt-arr").textContent = ultimosArr.length;
+      document.getElementById("cnt-dep").textContent = ultimosDep.length;
+
+      const listArr = document.getElementById("list-arr");
+      if (ultimosArr.length === 0) {
+        listArr.innerHTML = `<div class="vacio">Sin vuelos en aproximación</div>`;
+      } else {
+        listArr.innerHTML = ultimosArr.map(v => {
+          const final = !v.tierra && v.dist < 15 && v.alt < 4500;
+          const sel = (v.hex === hexSeleccionado) ? "seleccionada" : "";
+          const cls = v.tierra ? "pista" : (final ? "final" : "");
+          const tag = v.tierra ? `🟣 EN PISTA (${v.vel} kts)` : (final ? `🔴 EN FINAL (${v.vs} ft/m)` : `🟢 DESCENDIENDO (${v.vs} ft/m)`);
+          const altTxt = v.tierra ? "1.555 ft (Pista)" : `${v.alt.toLocaleString()} ft (${v.altM} m)`;
+          return `
+            <div class="tarjeta ${cls} ${sel}" onclick="seleccionarVuelo('${v.hex}')">
+              <div class="info">
+                <h3>${v.vuelo} <span class="aero">· ${v.aero}</span></h3>
+                <div class="ruta">📍 ${v.origen} <span class="flecha">➔</span> ${v.destino}</div>
+                <div class="det">${v.mod} ${v.mat ? "(" + v.mat + ")" : ""} · ${v.vel} kts</div>
+                <span class="badge">${tag}</span>
+              </div>
+              <div class="tel">
+                <div class="dist">${v.dist.toFixed(1)} km</div>
+                <div class="alt">${altTxt}</div>
+              </div>
+            </div>`;
+        }).join("");
+      }
+
+      const listDep = document.getElementById("list-dep");
+      if (ultimosDep.length === 0) {
+        listDep.innerHTML = `<div class="vacio">Sin vuelos despegando</div>`;
+      } else {
+        listDep.innerHTML = ultimosDep.map(v => {
+          const sel = (v.hex === hexSeleccionado) ? "seleccionada" : "";
+          const tag = (v.dist < 12 && v.alt < 5500) ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
+          return `
+            <div class="tarjeta despegue ${sel}" onclick="seleccionarVuelo('${v.hex}')">
+              <div class="info">
+                <h3>${v.vuelo} <span class="aero">· ${v.aero}</span></h3>
+                <div class="ruta">📍 ${v.origen} <span class="flecha">➔</span> ${v.destino}</div>
+                <div class="det">${v.mod} ${v.mat ? "(" + v.mat + ")" : ""} · ${v.vel} kts</div>
+                <span class="badge">${tag} (+${v.vs} ft/m)</span>
+              </div>
+              <div class="tel">
+                <div class="dist">${v.dist.toFixed(1)} km</div>
+                <div class="alt">${v.alt.toLocaleString()} ft (${v.altM} m)</div>
+              </div>
+            </div>`;
+        }).join("");
+      }
     }
 
     async function actualizar() {
@@ -328,81 +475,35 @@
           return typeof a.alt_baro === "number" && a.alt_baro <= ALT_MAX;
         });
 
-        const arr = activos
+        ultimosArr = activos
           .filter(a => a.alt_baro === "ground" || (a.baro_rate || 0) < -150 || (a.alt_baro < 5500 && (a.baro_rate || 0) <= 200))
-          .map(mapear)
+          .map(a => mapear(a, true))
           .sort((a, b) => a.dist - b.dist);
 
-        const dep = activos
+        ultimosDep = activos
           .filter(a => a.alt_baro !== "ground" && (a.baro_rate || 0) > 250)
-          .map(mapear)
+          .map(a => mapear(a, false))
           .sort((a, b) => a.dist - b.dist);
-
-        document.getElementById("capa-aviones").innerHTML =
-          dibujarRadar(arr, "#22c55e") + dibujarRadar(dep, "#f59e0b");
-
-        document.getElementById("cnt-arr").textContent = arr.length;
-        document.getElementById("cnt-dep").textContent = dep.length;
 
         let sonar = false;
         const enFinal = new Set();
-
-        const listArr = document.getElementById("list-arr");
-        if (arr.length === 0) {
-          listArr.innerHTML = `<div class="vacio">Sin vuelos en aproximación</div>`;
-        } else {
-          listArr.innerHTML = arr.map(v => {
-            const final = !v.tierra && v.dist < 15 && v.alt < 4500;
-            if (final || v.tierra) {
-              enFinal.add(v.hex);
-              if (!notificados.has(v.hex)) {
-                notificados.add(v.hex);
-                sonar = true;
-              }
+        ultimosArr.forEach(v => {
+          const final = !v.tierra && v.dist < 15 && v.alt < 4500;
+          if (final || v.tierra) {
+            enFinal.add(v.hex);
+            if (!notificados.has(v.hex)) {
+              notificados.add(v.hex);
+              sonar = true;
             }
-            const cls = v.tierra ? "pista" : (final ? "final" : "");
-            const tag = v.tierra ? `🟣 EN PISTA (${v.vel} kts)` : (final ? `🔴 EN FINAL (${v.vs} ft/m)` : `🟢 DESCENDIENDO (${v.vs} ft/m)`);
-            const altTxt = v.tierra ? "1.555 ft (Pista)" : `${v.alt.toLocaleString()} ft (${v.altM} m)`;
-            return `
-              <div class="tarjeta ${cls}">
-                <div class="info">
-                  <h3>${v.vuelo} <span class="aero">· ${v.aero}</span></h3>
-                  <div class="det">${v.mod} ${v.mat ? "(" + v.mat + ")" : ""} · ${v.vel} kts</div>
-                  <span class="badge">${tag}</span>
-                </div>
-                <div class="tel">
-                  <div class="dist">${v.dist.toFixed(1)} km</div>
-                  <div class="alt">${altTxt}</div>
-                </div>
-              </div>`;
-          }).join("");
-        }
+          }
+        });
 
         for (const h of notificados) {
           if (!enFinal.has(h)) notificados.delete(h);
         }
         if (sonar) sonarChime();
 
-        const listDep = document.getElementById("list-dep");
-        if (dep.length === 0) {
-          listDep.innerHTML = `<div class="vacio">Sin vuelos despegando</div>`;
-        } else {
-          listDep.innerHTML = dep.map(v => {
-            const tag = (v.dist < 12 && v.alt < 5500) ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
-            return `
-              <div class="tarjeta despegue">
-                <div class="info">
-                  <h3>${v.vuelo} <span class="aero">· ${v.aero}</span></h3>
-                  <div class="det">${v.mod} ${v.mat ? "(" + v.mat + ")" : ""} · ${v.vel} kts</div>
-                  <span class="badge">${tag} (+${v.vs} ft/m)</span>
-                </div>
-                <div class="tel">
-                  <div class="dist">${v.dist.toFixed(1)} km</div>
-                  <div class="alt">${v.alt.toLocaleString()} ft (${v.altM} m)</div>
-                </div>
-              </div>`;
-          }).join("");
-        }
+        renderizarTodo();
 
       } catch (e) {
         est.textContent = "⚠️ " + e.message;
