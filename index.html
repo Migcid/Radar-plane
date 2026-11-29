@@ -3,17 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Monitor Santiago (SCEL) - 100 KM</title>
+  <title>Radar Visual Santiago (SCEL) - 100 KM</title>
+  <!-- Librería gratuita de mapas Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background-color: #0b0f19;
       color: #f1f5f9;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: 16px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
       min-height: 100vh;
+      gap: 14px;
     }
     header {
       display: flex;
@@ -21,10 +25,9 @@
       align-items: center;
       border-bottom: 1px solid #1e293b;
       padding-bottom: 10px;
-      margin-bottom: 16px;
       gap: 10px;
     }
-    h1 { font-size: 1.05rem; color: #38bdf8; letter-spacing: 0.5px; }
+    h1 { font-size: 1.02rem; color: #38bdf8; letter-spacing: 0.5px; }
     .controles { display: flex; align-items: center; gap: 10px; }
     #estado { font-size: 0.78rem; color: #94a3b8; }
 
@@ -34,7 +37,7 @@
       border: 1px solid #334155;
       border-radius: 8px;
       padding: 6px 12px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.2s;
@@ -45,14 +48,78 @@
       border-color: #10b981;
     }
 
+    /* Contenedor del Mapa */
+    #mapa-contenedor {
+      position: relative;
+      width: 100%;
+      height: 340px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+    #mapa { width: 100%; height: 100%; background: #0f172a; }
+
+    .leyenda-mapa {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      z-index: 1000;
+      background: rgba(11, 15, 25, 0.85);
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.72rem;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      backdrop-filter: blur(4px);
+    }
+    .leyenda-item { display: flex; align-items: center; gap: 4px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    /* Estilos de marcadores de avión */
+    .avion-marker {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .avion-svg {
+      transition: transform 0.4s ease;
+      filter: drop-shadow(0 0 4px rgba(0,0,0,0.8));
+    }
+    .avion-label {
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+      border: 1px solid #334155;
+      margin-top: -2px;
+      white-space: nowrap;
+    }
+
+    /* Popup oscuro de Leaflet */
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+    }
+    .leaflet-popup-content { margin: 10px 12px; font-size: 0.84rem; line-height: 1.4; }
+
+    /* Secciones inferiores */
     .grid-secciones {
       display: grid;
       grid-template-columns: 1fr;
-      gap: 20px;
+      gap: 16px;
       flex: 1;
     }
     @media (min-width: 750px) {
       .grid-secciones { grid-template-columns: 1fr 1fr; }
+      #mapa-contenedor { height: 400px; }
     }
 
     .seccion {
@@ -64,7 +131,7 @@
       flex-direction: column;
     }
     .seccion-titulo {
-      font-size: 1rem;
+      font-size: 0.95rem;
       font-weight: 700;
       padding-bottom: 10px;
       margin-bottom: 12px;
@@ -83,18 +150,21 @@
       border-radius: 10px;
     }
 
-    .lista-vuelos { display: flex; flex-direction: column; gap: 12px; }
+    .lista-vuelos { display: flex; flex-direction: column; gap: 10px; }
 
     .tarjeta {
       background: #1e293b;
       border-left: 5px solid #22c55e;
       border-radius: 8px;
-      padding: 14px;
+      padding: 12px 14px;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 10px;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.15s;
     }
+    .tarjeta:active { transform: scale(0.99); }
     .tarjeta.final { border-left-color: #ef4444; background: #271c24; }
     .tarjeta.pista { border-left-color: #a855f7; background: #221c2e; }
     .tarjeta.despegue { border-left-color: #f59e0b; }
@@ -106,40 +176,32 @@
       gap: 8px;
       flex-wrap: wrap;
     }
-    .vuelo-info h3 { font-size: 1.4rem; font-weight: 800; color: #ffffff; }
-    .aerolinea {
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: #38bdf8;
-    }
+    .vuelo-info h3 { font-size: 1.3rem; font-weight: 800; color: #ffffff; }
+    .aerolinea { font-size: 0.85rem; font-weight: 700; color: #38bdf8; }
     .ruta-box {
       margin-top: 6px;
       padding: 5px 8px;
       background: #0f172a;
       border-radius: 6px;
-      font-size: 0.86rem;
+      font-size: 0.82rem;
       color: #e2e8f0;
       font-weight: 600;
     }
     .ruta-flecha { color: #38bdf8; margin: 0 4px; }
-    .detalles-avion {
-      font-size: 0.82rem;
-      color: #94a3b8;
-      margin-top: 6px;
-    }
+    .detalles-avion { font-size: 0.8rem; color: #94a3b8; margin-top: 6px; }
 
-    .telemetria { text-align: right; min-width: 95px; }
-    .distancia { font-size: 1.3rem; font-weight: 800; color: #38bdf8; }
-    .altitud { font-size: 0.8rem; color: #94a3b8; margin-top: 3px; }
+    .telemetria { text-align: right; min-width: 90px; }
+    .distancia { font-size: 1.2rem; font-weight: 800; color: #38bdf8; }
+    .altitud { font-size: 0.78rem; color: #94a3b8; margin-top: 3px; }
 
     .badge {
       display: inline-block;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       padding: 3px 8px;
       border-radius: 10px;
       background: #0f172a;
       color: #4ade80;
-      margin-top: 8px;
+      margin-top: 7px;
       font-weight: 600;
     }
     .tarjeta.final .badge { color: #f87171; }
@@ -148,22 +210,34 @@
 
     .vacio {
       text-align: center;
-      padding: 30px 10px;
+      padding: 25px 10px;
       color: #64748b;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
   </style>
 </head>
 <body>
 
   <header>
-    <h1>📡 SANTIAGO (SCEL) · 100 KM</h1>
+    <h1>📡 RADAR VISUAL SCEL</h1>
     <div class="controles">
       <span id="estado">Conectando...</span>
-      <button id="btn-audio" onclick="alternarAudio()">🔇 Activar alerta</button>
+      <button id="btn-audio" onclick="alternarAudio()">🔇 Alerta</button>
     </div>
   </header>
 
+  <!-- MAPA INTERACTIVO -->
+  <div id="mapa-contenedor">
+    <div id="mapa"></div>
+    <div class="leyenda-mapa">
+      <span class="leyenda-item"><i class="dot" style="background:#ef4444"></i> Final</span>
+      <span class="leyenda-item"><i class="dot" style="background:#22c55e"></i> Aterrizando</span>
+      <span class="leyenda-item"><i class="dot" style="background:#f59e0b"></i> Despegando</span>
+      <span class="leyenda-item"><i class="dot" style="background:#a855f7"></i> En pista</span>
+    </div>
+  </div>
+
+  <!-- LISTAS DE VUELOS -->
   <main class="grid-secciones">
     <section class="seccion">
       <div class="seccion-titulo titulo-aterrizaje">
@@ -193,41 +267,79 @@
     const AEROPUERTO_LAT = -33.3930;
     const AEROPUERTO_LON = -70.7858;
     const RADIO_KM = 100;
-    const RADIO_NM = Math.round(RADIO_KM * 0.539957); // 54 NM = 100 km
+    const RADIO_NM = Math.round(RADIO_KM * 0.539957); // 54 NM
     const ALTITUD_MAX_PIES = 18000;
     const INTERVALO_MS = 12000;
 
-    // Diccionario de respaldo de aerolíneas por prefijo ICAO (3 primeras letras del vuelo)
+    // --- INICIALIZAR MAPA LEAFLET ---
+    const mapa = L.map("mapa", { zoomControl: false }).setView([AEROPUERTO_LAT, AEROPUERTO_LON], 9);
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: "abcd",
+      maxZoom: 18
+    }).addTo(mapa);
+
+    // Marcador del Aeropuerto y círculo de alcance (100 km)
+    L.circle([AEROPUERTO_LAT, AEROPUERTO_LON], {
+      color: "#38bdf8",
+      weight: 1,
+      dashArray: "5, 5",
+      fillColor: "#38bdf8",
+      fillOpacity: 0.04,
+      radius: RADIO_KM * 1000
+    }).addTo(mapa);
+
+    L.circleMarker([AEROPUERTO_LAT, AEROPUERTO_LON], {
+      radius: 6,
+      color: "#38bdf8",
+      fillColor: "#0ea5e9",
+      fillOpacity: 1
+    }).addTo(mapa).bindPopup("<strong>Aeropuerto SCEL</strong><br>Santiago de Chile");
+
+    // Capa donde se dibujan y actualizan los aviones
+    const capaAviones = L.layerGroup().addTo(mapa);
+    const marcadoresPorHex = new Map();
+
+    function crearIconoAvion(rumbo, colorHex, codigoVuelo) {
+      const rotacion = rumbo || 0;
+      const svg = `
+        <div class="avion-marker">
+          <svg class="avion-svg" style="transform: rotate(${rotacion}deg);" width="26" height="26" viewBox="0 0 24 24" fill="${colorHex}">
+            <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+          </svg>
+          <span class="avion-label">${codigoVuelo}</span>
+        </div>
+      `;
+      return L.divIcon({
+        html: svg,
+        className: "",
+        iconSize: [44, 40],
+        iconAnchor: [22, 13]
+      });
+    }
+
+    function enfocarAvionEnMapa(hex) {
+      const marcador = marcadoresPorHex.get(hex);
+      if (marcador) {
+        mapa.setView(marcador.getLatLng(), 11, { animate: true });
+        marcador.openPopup();
+        document.getElementById("mapa-contenedor").scrollIntoView({ behavior: "smooth" });
+      }
+    }
+
+    // Diccionario de aerolíneas
     const AEROLINEAS_ICAO = {
-      "LAN": "LATAM Airlines",
-      "LXP": "LATAM Express",
-      "LPE": "LATAM Perú",
-      "LAE": "LATAM Cargo",
-      "TAM": "LATAM Brasil",
-      "SKU": "SKY Airline",
-      "SKX": "SKY Airline Perú",
-      "JAT": "JetSMART",
-      "JES": "JetSMART Argentina",
-      "JAP": "JetSMART Perú",
-      "DAP": "Aerovías DAP",
-      "ARG": "Aerolíneas Argentinas",
-      "AVA": "Avianca",
-      "CMP": "Copa Airlines",
-      "AAL": "American Airlines",
-      "DAL": "Delta Air Lines",
-      "UAL": "United Airlines",
-      "ACA": "Air Canada",
-      "AMX": "Aeroméxico",
-      "IBE": "Iberia",
-      "AFR": "Air France",
-      "KLM": "KLM Royal Dutch",
-      "BAW": "British Airways",
-      "LVL": "LEVEL",
-      "QFA": "Qantas",
-      "AZU": "Azul Linhas Aéreas",
-      "GLO": "GOL Linhas Aéreas",
-      "BOA": "Boliviana de Aviación",
-      "FACH": "Fuerza Aérea de Chile"
+      "LAN": "LATAM Airlines", "LXP": "LATAM Express", "LPE": "LATAM Perú",
+      "LAE": "LATAM Cargo", "TAM": "LATAM Brasil", "SKU": "SKY Airline",
+      "SKX": "SKY Airline Perú", "JAT": "JetSMART", "JES": "JetSMART Argentina",
+      "JAP": "JetSMART Perú", "DAP": "Aerovías DAP", "ARG": "Aerolíneas Argentinas",
+      "AVA": "Avianca", "CMP": "Copa Airlines", "AAL": "American Airlines",
+      "DAL": "Delta Air Lines", "UAL": "United Airlines", "ACA": "Air Canada",
+      "AMX": "Aeroméxico", "IBE": "Iberia", "AFR": "Air France",
+      "KLM": "KLM Royal Dutch", "BAW": "British Airways", "LVL": "LEVEL",
+      "QFA": "Qantas", "AZU": "Azul Linhas Aéreas", "GLO": "GOL Linhas Aéreas",
+      "BOA": "Boliviana de Aviación", "FACH": "Fuerza Aérea de Chile"
     };
 
     function obtenerNombreAerolinea(avion) {
@@ -248,19 +360,15 @@
     function alternarAudio() {
       const btn = document.getElementById("btn-audio");
       if (!audioHabilitado) {
-        if (!audioCtx) {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (audioCtx.state === "suspended") {
-          audioCtx.resume();
-        }
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
         audioHabilitado = true;
         btn.textContent = "🔊 Alerta ON";
         btn.classList.add("activo");
         reproducirChime();
       } else {
         audioHabilitado = false;
-        btn.textContent = "🔇 Activar alerta";
+        btn.textContent = "🔇 Alerta";
         btn.classList.remove("activo");
       }
     }
@@ -301,13 +409,14 @@
       const distKm = calcularDistanciaKm(AEROPUERTO_LAT, AEROPUERTO_LON, avion.lat, avion.lon);
       const enTierra = avion.alt_baro === "ground";
       const altPies = enTierra ? 1555 : avion.alt_baro;
-
-      // Si adsbdb tiene la ruta la mostramos; si no, indicamos al menos el extremo conocido (Santiago)
       const origen = avion.ruta_origen || (esAterrizaje ? "En ruta" : "Santiago (SCL)");
       const destino = avion.ruta_destino || (esAterrizaje ? "Santiago (SCL)" : "En ascenso");
 
       return {
         hex: avion.hex,
+        lat: avion.lat,
+        lon: avion.lon,
+        rumbo: avion.track || 0,
         vuelo: (avion.flight || avion.r || "SIN ID").trim(),
         aerolinea: obtenerNombreAerolinea(avion),
         origen: origen,
@@ -345,7 +454,7 @@
         const datos = await obtenerDatosRadar();
 
         if (datos.error) {
-          estadoEl.textContent = "🟡 Reintentando red...";
+          estadoEl.textContent = "🟡 Reintentando...";
           return;
         }
 
@@ -354,9 +463,7 @@
 
         const aeronaves = (datos.ac || []).filter(a => {
           if (!a.lat || !a.lon) return false;
-          if (a.alt_baro === "ground") {
-            return (a.gs || 0) > 15;
-          }
+          if (a.alt_baro === "ground") return (a.gs || 0) > 15;
           return typeof a.alt_baro === "number" && a.alt_baro <= ALTITUD_MAX_PIES;
         });
 
@@ -374,6 +481,39 @@
           .map(a => formatearAvion(a, false))
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
+        // --- ACTUALIZAR MARCADORES EN EL MAPA ---
+        capaAviones.clearLayers();
+        marcadoresPorHex.clear();
+
+        aterrizajes.forEach(v => {
+          const esFinal = !v.enTierra && v.distanciaKm < 15 && v.altitudPies < 4500;
+          const color = v.enTierra ? "#a855f7" : (esFinal ? "#ef4444" : "#22c55e");
+          const marcador = L.marker([v.lat, v.lon], {
+            icon: crearIconoAvion(v.rumbo, color, v.vuelo)
+          }).bindPopup(`
+            <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
+            📍 ${v.origen} ➔ ${v.destino}<br>
+            Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
+            Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
+          `);
+          marcador.addTo(capaAviones);
+          marcadoresPorHex.set(v.hex, marcador);
+        });
+
+        despegues.forEach(v => {
+          const marcador = L.marker([v.lat, v.lon], {
+            icon: crearIconoAvion(v.rumbo, "#f59e0b", v.vuelo)
+          }).bindPopup(`
+            <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
+            📍 ${v.origen} ➔ ${v.destino}<br>
+            Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
+            Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
+          `);
+          marcador.addTo(capaAviones);
+          marcadoresPorHex.set(v.hex, marcador);
+        });
+
+        // --- ACTUALIZAR TARJETAS INFERIORES ---
         countAterrizajesEl.textContent = aterrizajes.length;
         countDespeguesEl.textContent = despegues.length;
 
@@ -408,7 +548,7 @@
             }
 
             return `
-              <div class="tarjeta ${claseTarjeta}">
+              <div class="tarjeta ${claseTarjeta}" onclick="enfocarAvionEnMapa('${v.hex}')">
                 <div class="vuelo-info">
                   <div class="cabecera-vuelo">
                     <h3>${v.vuelo}</h3>
@@ -431,53 +571,4 @@
           }).join("");
         }
 
-        for (const hexGuardado of avionesNotificados) {
-          if (!hexActualesEnFinal.has(hexGuardado)) {
-            avionesNotificados.delete(hexGuardado);
-          }
-        }
-
-        if (sonarAlerta) {
-          reproducirChime();
-        }
-
-        if (despegues.length === 0) {
-          listaDespeguesEl.innerHTML = `<div class="vacio">Sin vuelos despegando</div>`;
-        } else {
-          listaDespeguesEl.innerHTML = despegues.map(v => {
-            const recienDespegado = v.distanciaKm < 12 && v.altitudPies < 5500;
-            const etiqueta = recienDespegado ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
-            return `
-              <div class="tarjeta despegue">
-                <div class="vuelo-info">
-                  <div class="cabecera-vuelo">
-                    <h3>${v.vuelo}</h3>
-                    <span class="aerolinea">${v.aerolinea}</span>
-                  </div>
-                  <div class="ruta-box">
-                    📍 ${v.origen} <span class="ruta-flecha">➔</span> ${v.destino}
-                  </div>
-                  <div class="detalles-avion">
-                    Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `· Matrícula: ${v.matricula}` : ''}
-                  </div>
-                  <span class="badge">${etiqueta} (+${v.tasaVertical} ft/min)</span>
-                </div>
-                <div class="telemetria">
-                  <div class="distancia">${v.distanciaKm.toFixed(1)} km</div>
-                  <div class="altitud">${v.altitudPies.toLocaleString()} ft (${v.altitudMetros} m)</div>
-                </div>
-              </div>
-            `;
-          }).join("");
-        }
-
-      } catch (error) {
-        estadoEl.textContent = `⚠️ Error: ${error.message}`;
-      }
-    }
-
-    actualizarRadar();
-    setInterval(actualizarRadar, INTERVALO_MS);
-  </script>
-</body>
-</html>
+        for (const hex
