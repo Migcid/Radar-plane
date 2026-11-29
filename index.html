@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radar Visual Santiago (SCEL) - 100 KM</title>
-  <!-- CDN rápido de Cloudflare para Leaflet -->
+  <title>Radar Visual Santiago (SCEL) - v9</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <style>
@@ -40,7 +39,6 @@
       font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.2s;
     }
     #btn-audio.activo {
       background: #064e3b;
@@ -55,7 +53,6 @@
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid #1e293b;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
       background: #0f172a;
     }
     #mapa { width: 100%; height: 100%; background: #0f172a; }
@@ -65,7 +62,7 @@
       bottom: 10px;
       left: 10px;
       z-index: 1000;
-      background: rgba(11, 15, 25, 0.85);
+      background: rgba(11, 15, 25, 0.88);
       border: 1px solid #334155;
       border-radius: 8px;
       padding: 6px 10px;
@@ -73,7 +70,6 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
-      backdrop-filter: blur(4px);
     }
     .leyenda-item { display: flex; align-items: center; gap: 4px; }
     .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -83,14 +79,10 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      cursor: pointer;
     }
-    .avion-svg {
-      transition: transform 0.4s ease;
-      filter: drop-shadow(0 0 4px rgba(0,0,0,0.8));
-    }
+    .avion-svg { filter: drop-shadow(0 0 4px rgba(0,0,0,0.9)); }
     .avion-label {
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.9);
       color: #f8fafc;
       font-size: 10px;
       font-weight: 700;
@@ -159,9 +151,7 @@
       align-items: flex-start;
       gap: 10px;
       cursor: pointer;
-      transition: transform 0.15s, background 0.15s;
     }
-    .tarjeta:active { transform: scale(0.99); }
     .tarjeta.final { border-left-color: #ef4444; background: #271c24; }
     .tarjeta.pista { border-left-color: #a855f7; background: #221c2e; }
     .tarjeta.despegue { border-left-color: #f59e0b; }
@@ -174,18 +164,8 @@
       flex-wrap: wrap;
     }
     .vuelo-info h3 { font-size: 1.3rem; font-weight: 800; color: #ffffff; }
-    .aerolinea { font-size: 0.85rem; font-weight: 700; color: #38bdf8; }
-    .ruta-box {
-      margin-top: 6px;
-      padding: 5px 8px;
-      background: #0f172a;
-      border-radius: 6px;
-      font-size: 0.82rem;
-      color: #e2e8f0;
-      font-weight: 600;
-    }
-    .ruta-flecha { color: #38bdf8; margin: 0 4px; }
-    .detalles-avion { font-size: 0.8rem; color: #94a3b8; margin-top: 6px; }
+    .aerolinea { font-size: 0.86rem; font-weight: 700; color: #38bdf8; }
+    .detalles-avion { font-size: 0.82rem; color: #cbd5e1; margin-top: 5px; }
 
     .telemetria { text-align: right; min-width: 90px; }
     .distancia { font-size: 1.2rem; font-weight: 800; color: #38bdf8; }
@@ -216,7 +196,7 @@
 <body>
 
   <header>
-    <h1>📡 RADAR SCEL v8</h1>
+    <h1>📡 RADAR SCEL v9</h1>
     <div class="controles">
       <span id="estado">Conectando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Alerta</button>
@@ -264,9 +244,9 @@
     const RADIO_KM = 100;
     const RADIO_NM = Math.round(RADIO_KM * 0.539957); // 54 NM
     const ALTITUD_MAX_PIES = 18000;
-    const INTERVALO_MS = 12000;
+    const INTERVALO_MS = 10000;
 
-    // --- INICIALIZACIÓN SEGURA DEL MAPA ---
+    // --- INICIALIZAR MAPA CON DOBLE SERVIDOR DE MOSAICOS ---
     let mapa = null;
     let capaAviones = null;
     const marcadoresPorHex = new Map();
@@ -275,20 +255,37 @@
       if (typeof L !== "undefined") {
         mapa = L.map("mapa", { zoomControl: false }).setView([AEROPUERTO_LAT, AEROPUERTO_LON], 9);
 
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-          attribution: '&copy; OpenStreetMap &copy; CARTO',
+        // Capa principal oscura
+        const capaCarto = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
           subdomains: "abcd",
           maxZoom: 18
-        }).addTo(mapa);
+        });
 
-        L.circle([AEROPUERTO_LAT, AEROPUERTO_LON], {
-          color: "#38bdf8",
-          weight: 1,
-          dashArray: "5, 5",
-          fillColor: "#38bdf8",
-          fillOpacity: 0.04,
-          radius: RADIO_KM * 1000
-        }).addTo(mapa);
+        // Capa de respaldo OpenStreetMap por si CartoDB tarda en responder
+        const capaOSM = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 18,
+          className: "osm-oscuro"
+        });
+
+        capaCarto.on("tileerror", () => {
+          if (!mapa.hasLayer(capaOSM)) {
+            capaOSM.addTo(mapa);
+          }
+        });
+
+        capaCarto.addTo(mapa);
+
+        // Anillos de distancia radar (25 km, 50 km y 100 km)
+        [25, 50, 100].forEach(km => {
+          L.circle([AEROPUERTO_LAT, AEROPUERTO_LON], {
+            color: "#38bdf8",
+            weight: km === 100 ? 1.5 : 0.8,
+            dashArray: "4, 6",
+            fillColor: "#38bdf8",
+            fillOpacity: km === 100 ? 0.03 : 0,
+            radius: km * 1000
+          }).addTo(mapa);
+        });
 
         L.circleMarker([AEROPUERTO_LAT, AEROPUERTO_LON], {
           radius: 6,
@@ -298,14 +295,10 @@
         }).addTo(mapa).bindPopup("<strong>Aeropuerto SCEL</strong><br>Santiago de Chile");
 
         capaAviones = L.layerGroup().addTo(mapa);
-
-        // Asegurar que Leaflet recalcule el tamaño del contenedor
-        setTimeout(() => mapa.invalidateSize(), 300);
-      } else {
-        document.getElementById("mapa").innerHTML = "<div style='padding:20px;text-align:center;color:#94a3b8;'>Mapa no disponible (sin conexión a librería)</div>";
+        setTimeout(() => mapa.invalidateSize(), 400);
       }
     } catch (err) {
-      console.error("Error iniciando mapa:", err);
+      console.error(err);
     }
 
     function crearIconoAvion(rumbo, colorHex, codigoVuelo) {
@@ -349,8 +342,16 @@
       "BOA": "Boliviana de Aviación", "FACH": "Fuerza Aérea de Chile"
     };
 
+    const MODELOS_AVION = {
+      "A319": "Airbus A319", "A320": "Airbus A320", "A20N": "Airbus A320neo",
+      "A321": "Airbus A321", "A21N": "Airbus A321neo", "B737": "Boeing 737",
+      "B738": "Boeing 737-800", "B38M": "Boeing 737 MAX 8", "B763": "Boeing 767-300",
+      "B772": "Boeing 777-200", "B77W": "Boeing 777-300ER", "B788": "Boeing 787-8 Dreamliner",
+      "B789": "Boeing 787-9 Dreamliner", "A359": "Airbus A350-900", "A332": "Airbus A330-200",
+      "E190": "Embraer E190", "DH8D": "Dash 8 Q400", "C172": "Cessna 172"
+    };
+
     function obtenerNombreAerolinea(avion) {
-      if (avion.aerolinea_nombre) return avion.aerolinea_nombre;
       const vuelo = (avion.flight || "").trim().toUpperCase();
       if (vuelo.length >= 3) {
         const prefijo = vuelo.substring(0, 3);
@@ -358,6 +359,11 @@
       }
       if (vuelo.startsWith("CC-")) return "Aviación Civil Chile";
       return "Vuelo Privado / Charter";
+    }
+
+    function obtenerNombreModelo(codigo) {
+      if (!codigo) return "Aeronave";
+      return MODELOS_AVION[codigo.toUpperCase()] || codigo;
     }
 
     let audioHabilitado = false;
@@ -412,12 +418,10 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function formatearAvion(avion, esAterrizaje) {
+    function formatearAvion(avion) {
       const distKm = calcularDistanciaKm(AEROPUERTO_LAT, AEROPUERTO_LON, avion.lat, avion.lon);
       const enTierra = avion.alt_baro === "ground";
       const altPies = enTierra ? 1555 : avion.alt_baro;
-      const origen = avion.ruta_origen || (esAterrizaje ? "En ruta" : "Santiago (SCL)");
-      const destino = avion.ruta_destino || (esAterrizaje ? "Santiago (SCL)" : "En ascenso");
 
       return {
         hex: avion.hex,
@@ -426,9 +430,7 @@
         rumbo: avion.track || 0,
         vuelo: (avion.flight || avion.r || "SIN ID").trim(),
         aerolinea: obtenerNombreAerolinea(avion),
-        origen: origen,
-        destino: destino,
-        modelo: avion.t || "Aeronave",
+        modelo: obtenerNombreModelo(avion.t),
         matricula: avion.r || "",
         enTierra: enTierra,
         velocidadNudos: Math.round(avion.gs || 0),
@@ -440,14 +442,23 @@
     }
 
     async function obtenerDatosRadar() {
-      const url = `${MI_WORKER_URL}?lat=${AEROPUERTO_LAT}&lon=${AEROPUERTO_LON}&dist=${RADIO_NM}&_=${Date.now()}`;
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const texto = await res.text();
-      if (!texto || !texto.trim().startsWith("{")) {
-        return { ac: [], error: "Respuesta vacía" };
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+      try {
+        const url = `${MI_WORKER_URL}?lat=${AEROPUERTO_LAT}&lon=${AEROPUERTO_LON}&dist=${RADIO_NM}&_=${Date.now()}`;
+        const res = await fetch(url, { cache: "no-store", signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const texto = await res.text();
+        if (!texto || !texto.trim().startsWith("{")) {
+          return { ac: [], error: "Respuesta vacía" };
+        }
+        return JSON.parse(texto);
+      } catch (e) {
+        clearTimeout(timeoutId);
+        throw e;
       }
-      return JSON.parse(texto);
     }
 
     async function actualizarRadar() {
@@ -480,15 +491,14 @@
             const tasa = a.baro_rate || 0;
             return tasa < -150 || (a.alt_baro < 5500 && tasa <= 200);
           })
-          .map(a => formatearAvion(a, true))
+          .map(formatearAvion)
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
         const despegues = aeronaves
           .filter(a => a.alt_baro !== "ground" && (a.baro_rate || 0) > 250)
-          .map(a => formatearAvion(a, false))
+          .map(formatearAvion)
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
-        // Actualizar mapa solo si cargó correctamente
         if (mapa && capaAviones) {
           capaAviones.clearLayers();
           marcadoresPorHex.clear();
@@ -500,9 +510,8 @@
               icon: crearIconoAvion(v.rumbo, color, v.vuelo)
             }).bindPopup(`
               <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
-              📍 ${v.origen} ➔ ${v.destino}<br>
-              Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
-              Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
+              Equipo: ${v.modelo}<br>
+              Alt: ${v.altitudPies.toLocaleString()} ft | Dist: <strong>${v.distanciaKm.toFixed(1)} km</strong>
             `);
             marcador.addTo(capaAviones);
             marcadoresPorHex.set(v.hex, marcador);
@@ -513,9 +522,8 @@
               icon: crearIconoAvion(v.rumbo, "#f59e0b", v.vuelo)
             }).bindPopup(`
               <strong>${v.vuelo}</strong> · ${v.aerolinea}<br>
-              📍 ${v.origen} ➔ ${v.destino}<br>
-              Equipo: ${v.modelo} | Alt: ${v.altitudPies.toLocaleString()} ft<br>
-              Distancia: <strong>${v.distanciaKm.toFixed(1)} km</strong>
+              Equipo: ${v.modelo}<br>
+              Alt: ${v.altitudPies.toLocaleString()} ft | Dist: <strong>${v.distanciaKm.toFixed(1)} km</strong>
             `);
             marcador.addTo(capaAviones);
             marcadoresPorHex.set(v.hex, marcador);
@@ -562,10 +570,5 @@
                     <h3>${v.vuelo}</h3>
                     <span class="aerolinea">${v.aerolinea}</span>
                   </div>
-                  <div class="ruta-box">
-                    📍 ${v.origen} <span class="ruta-flecha">➔</span> ${v.destino}
-                  </div>
                   <div class="detalles-avion">
-                    Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `· Matrícula: ${v.matricula}` : ''}
-                  </div>
-       
+                    Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `· Matrícula: ${v.matricula}` : '
