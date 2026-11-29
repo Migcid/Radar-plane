@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Monitor de Aterrizajes y Despegues</title>
+  <title>Monitor Santiago (SCEL) - 100 KM</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -51,7 +51,7 @@
       gap: 20px;
       flex: 1;
     }
-    @media (min-width: 700px) {
+    @media (min-width: 750px) {
       .grid-secciones { grid-template-columns: 1fr 1fr; }
     }
 
@@ -83,35 +83,63 @@
       border-radius: 10px;
     }
 
-    .lista-vuelos { display: flex; flex-direction: column; gap: 10px; }
+    .lista-vuelos { display: flex; flex-direction: column; gap: 12px; }
 
     .tarjeta {
       background: #1e293b;
       border-left: 5px solid #22c55e;
       border-radius: 8px;
-      padding: 12px 14px;
+      padding: 14px;
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
+      gap: 10px;
     }
     .tarjeta.final { border-left-color: #ef4444; background: #271c24; }
     .tarjeta.pista { border-left-color: #a855f7; background: #221c2e; }
     .tarjeta.despegue { border-left-color: #f59e0b; }
 
-    .vuelo-info h3 { font-size: 1.45rem; font-weight: 800; color: #ffffff; }
-    .vuelo-info p { font-size: 0.88rem; color: #cbd5e1; margin-top: 2px; }
-    .telemetria { text-align: right; }
-    .distancia { font-size: 1.25rem; font-weight: 700; color: #38bdf8; }
-    .altitud { font-size: 0.82rem; color: #94a3b8; margin-top: 2px; }
+    .vuelo-info { flex: 1; }
+    .cabecera-vuelo {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .vuelo-info h3 { font-size: 1.4rem; font-weight: 800; color: #ffffff; }
+    .aerolinea {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .ruta-box {
+      margin-top: 6px;
+      padding: 5px 8px;
+      background: #0f172a;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+    .ruta-flecha { color: #38bdf8; margin: 0 4px; }
+    .detalles-avion {
+      font-size: 0.82rem;
+      color: #94a3b8;
+      margin-top: 6px;
+    }
+
+    .telemetria { text-align: right; min-width: 95px; }
+    .distancia { font-size: 1.3rem; font-weight: 800; color: #38bdf8; }
+    .altitud { font-size: 0.8rem; color: #94a3b8; margin-top: 3px; }
 
     .badge {
       display: inline-block;
       font-size: 0.72rem;
-      padding: 2px 7px;
+      padding: 3px 8px;
       border-radius: 10px;
       background: #0f172a;
       color: #4ade80;
-      margin-top: 5px;
+      margin-top: 8px;
       font-weight: 600;
     }
     .tarjeta.final .badge { color: #f87171; }
@@ -129,7 +157,7 @@
 <body>
 
   <header>
-    <h1>📡 RADAR TERMINAL v5</h1>
+    <h1>📡 SANTIAGO (SCEL) · 100 KM</h1>
     <div class="controles">
       <span id="estado">Conectando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Activar alerta</button>
@@ -139,7 +167,7 @@
   <main class="grid-secciones">
     <section class="seccion">
       <div class="seccion-titulo titulo-aterrizaje">
-        <span>🛬 ATERRIZAJES Santiago (60 KM)</span>
+        <span>🛬 ATERRIZAJES (100 KM)</span>
         <span id="count-aterrizajes" class="contador">0</span>
       </div>
       <div id="lista-aterrizajes" class="lista-vuelos">
@@ -149,7 +177,7 @@
 
     <section class="seccion">
       <div class="seccion-titulo titulo-despegue">
-        <span>🛫 DESPEGUES scl (60 KM)</span>
+        <span>🛫 DESPEGUES (100 KM)</span>
         <span id="count-despegues" class="contador">0</span>
       </div>
       <div id="lista-despegues" class="lista-vuelos">
@@ -161,13 +189,57 @@
   <script>
     const MI_WORKER_URL = "https://radar-bridge.miguelcidyevenes.workers.dev";
 
-    // Coordenadas Aeropuerto Carriel Sur (SCIE)
+    // Coordenadas Aeropuerto Arturo Merino Benítez - Santiago (SCEL)
     const AEROPUERTO_LAT = -33.3930;
     const AEROPUERTO_LON = -70.7858;
-    const RADIO_KM = 60;
-    const RADIO_NM = Math.round(RADIO_KM * 0.539957); // ~54 NM
+    const RADIO_KM = 100;
+    const RADIO_NM = Math.round(RADIO_KM * 0.539957); // 54 NM = 100 km
     const ALTITUD_MAX_PIES = 18000;
-    const INTERVALO_MS = 10000;
+    const INTERVALO_MS = 12000;
+
+    // Diccionario de respaldo de aerolíneas por prefijo ICAO (3 primeras letras del vuelo)
+    const AEROLINEAS_ICAO = {
+      "LAN": "LATAM Airlines",
+      "LXP": "LATAM Express",
+      "LPE": "LATAM Perú",
+      "LAE": "LATAM Cargo",
+      "TAM": "LATAM Brasil",
+      "SKU": "SKY Airline",
+      "SKX": "SKY Airline Perú",
+      "JAT": "JetSMART",
+      "JES": "JetSMART Argentina",
+      "JAP": "JetSMART Perú",
+      "DAP": "Aerovías DAP",
+      "ARG": "Aerolíneas Argentinas",
+      "AVA": "Avianca",
+      "CMP": "Copa Airlines",
+      "AAL": "American Airlines",
+      "DAL": "Delta Air Lines",
+      "UAL": "United Airlines",
+      "ACA": "Air Canada",
+      "AMX": "Aeroméxico",
+      "IBE": "Iberia",
+      "AFR": "Air France",
+      "KLM": "KLM Royal Dutch",
+      "BAW": "British Airways",
+      "LVL": "LEVEL",
+      "QFA": "Qantas",
+      "AZU": "Azul Linhas Aéreas",
+      "GLO": "GOL Linhas Aéreas",
+      "BOA": "Boliviana de Aviación",
+      "FACH": "Fuerza Aérea de Chile"
+    };
+
+    function obtenerNombreAerolinea(avion) {
+      if (avion.aerolinea_nombre) return avion.aerolinea_nombre;
+      const vuelo = (avion.flight || "").trim().toUpperCase();
+      if (vuelo.length >= 3) {
+        const prefijo = vuelo.substring(0, 3);
+        if (AEROLINEAS_ICAO[prefijo]) return AEROLINEAS_ICAO[prefijo];
+      }
+      if (vuelo.startsWith("CC-")) return "Aviación Civil Chile";
+      return "Vuelo Privado / Charter";
+    }
 
     let audioHabilitado = false;
     let audioCtx = null;
@@ -225,13 +297,21 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function formatearAvion(avion) {
+    function formatearAvion(avion, esAterrizaje) {
       const distKm = calcularDistanciaKm(AEROPUERTO_LAT, AEROPUERTO_LON, avion.lat, avion.lon);
       const enTierra = avion.alt_baro === "ground";
-      const altPies = enTierra ? 0 : avion.alt_baro;
+      const altPies = enTierra ? 1555 : avion.alt_baro;
+
+      // Si adsbdb tiene la ruta la mostramos; si no, indicamos al menos el extremo conocido (Santiago)
+      const origen = avion.ruta_origen || (esAterrizaje ? "En ruta" : "Santiago (SCL)");
+      const destino = avion.ruta_destino || (esAterrizaje ? "Santiago (SCL)" : "En ascenso");
+
       return {
         hex: avion.hex,
-        vuelo: (avion.flight || avion.r || "Vuelo Privado").trim(),
+        vuelo: (avion.flight || avion.r || "SIN ID").trim(),
+        aerolinea: obtenerNombreAerolinea(avion),
+        origen: origen,
+        destino: destino,
         modelo: avion.t || "Aeronave",
         matricula: avion.r || "",
         enTierra: enTierra,
@@ -274,27 +354,24 @@
 
         const aeronaves = (datos.ac || []).filter(a => {
           if (!a.lat || !a.lon) return false;
-          // Aceptar aviones en vuelo bajo 18.000 ft o rodando en pista a más de 15 nudos
           if (a.alt_baro === "ground") {
             return (a.gs || 0) > 15;
           }
           return typeof a.alt_baro === "number" && a.alt_baro <= ALTITUD_MAX_PIES;
         });
 
-        // Aterrizajes: descendiendo, volando bajo (< 5.000 ft) o recién tocando pista en movimiento
         const aterrizajes = aeronaves
           .filter(a => {
             if (a.alt_baro === "ground") return true;
             const tasa = a.baro_rate || 0;
-            return tasa < -150 || (a.alt_baro < 5000 && tasa <= 200);
+            return tasa < -150 || (a.alt_baro < 5500 && tasa <= 200);
           })
-          .map(formatearAvion)
+          .map(a => formatearAvion(a, true))
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
-        // Despegues: ascendiendo activamente (> +250 ft/min)
         const despegues = aeronaves
           .filter(a => a.alt_baro !== "ground" && (a.baro_rate || 0) > 250)
-          .map(formatearAvion)
+          .map(a => formatearAvion(a, false))
           .sort((a, b) => a.distanciaKm - b.distanciaKm);
 
         countAterrizajesEl.textContent = aterrizajes.length;
@@ -307,7 +384,7 @@
           listaAterrizajesEl.innerHTML = `<div class="vacio">Sin vuelos en aproximación</div>`;
         } else {
           listaAterrizajesEl.innerHTML = aterrizajes.map(v => {
-            const esFinal = !v.enTierra && v.distanciaKm < 15 && v.altitudPies < 3500;
+            const esFinal = !v.enTierra && v.distanciaKm < 15 && v.altitudPies < 4500;
 
             if (esFinal || v.enTierra) {
               hexActualesEnFinal.add(v.hex);
@@ -324,7 +401,7 @@
             if (v.enTierra) {
               claseTarjeta = "pista";
               etiqueta = `🟣 EN PISTA (${v.velocidadNudos} kts)`;
-              textoAltitud = `0 ft (En tierra)`;
+              textoAltitud = `1.555 ft (En pista)`;
             } else if (esFinal) {
               claseTarjeta = "final";
               etiqueta = `🔴 EN FINAL (${v.tasaVertical} ft/min)`;
@@ -333,8 +410,16 @@
             return `
               <div class="tarjeta ${claseTarjeta}">
                 <div class="vuelo-info">
-                  <h3>${v.vuelo}</h3>
-                  <p>Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `(${v.matricula})` : ''}</p>
+                  <div class="cabecera-vuelo">
+                    <h3>${v.vuelo}</h3>
+                    <span class="aerolinea">${v.aerolinea}</span>
+                  </div>
+                  <div class="ruta-box">
+                    📍 ${v.origen} <span class="ruta-flecha">➔</span> ${v.destino}
+                  </div>
+                  <div class="detalles-avion">
+                    Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `· Matrícula: ${v.matricula}` : ''}
+                  </div>
                   <span class="badge">${etiqueta}</span>
                 </div>
                 <div class="telemetria">
@@ -360,13 +445,21 @@
           listaDespeguesEl.innerHTML = `<div class="vacio">Sin vuelos despegando</div>`;
         } else {
           listaDespeguesEl.innerHTML = despegues.map(v => {
-            const recienDespegado = v.distanciaKm < 12 && v.altitudPies < 4000;
+            const recienDespegado = v.distanciaKm < 12 && v.altitudPies < 5500;
             const etiqueta = recienDespegado ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
             return `
               <div class="tarjeta despegue">
                 <div class="vuelo-info">
-                  <h3>${v.vuelo}</h3>
-                  <p>Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `(${v.matricula})` : ''}</p>
+                  <div class="cabecera-vuelo">
+                    <h3>${v.vuelo}</h3>
+                    <span class="aerolinea">${v.aerolinea}</span>
+                  </div>
+                  <div class="ruta-box">
+                    📍 ${v.origen} <span class="ruta-flecha">➔</span> ${v.destino}
+                  </div>
+                  <div class="detalles-avion">
+                    Equipo: <strong>${v.modelo}</strong> ${v.matricula ? `· Matrícula: ${v.matricula}` : ''}
+                  </div>
                   <span class="badge">${etiqueta} (+${v.tasaVertical} ft/min)</span>
                 </div>
                 <div class="telemetria">
