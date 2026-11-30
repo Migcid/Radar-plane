@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radar SCEL v11</title>
+  <title>Radar Aéreo Multi-Aeropuerto v12</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -22,10 +22,28 @@
       align-items: center;
       border-bottom: 1px solid #1e293b;
       padding-bottom: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    h1 { font-size: 1rem; color: #38bdf8; }
+    .titulo-grupo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 { font-size: 0.98rem; color: #38bdf8; }
+    #select-aeropuerto {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #38bdf8;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+    }
     .controles { display: flex; align-items: center; gap: 8px; }
-    #estado { font-size: 0.78rem; color: #94a3b8; }
+    #estado { font-size: 0.76rem; color: #94a3b8; }
     #btn-audio {
       background: #1e293b;
       color: #94a3b8;
@@ -165,7 +183,13 @@
 <body>
 
   <header>
-    <h1>📡 RADAR SCEL v11</h1>
+    <div class="titulo-grupo">
+      <h1>📡 RADAR</h1>
+      <select id="select-aeropuerto" onchange="cambiarAeropuerto()">
+        <option value="SCEL">Santiago (SCL)</option>
+        <option value="SCIE">Concepción (CCP)</option>
+      </select>
+    </div>
     <div class="controles">
       <span id="estado">Iniciando...</span>
       <button id="btn-audio" onclick="alternarAudio()">🔇 Alerta</button>
@@ -186,7 +210,7 @@
       <text x="2" y="-51" fill="#38bdf8" font-size="5">50k</text>
       <text x="2" y="-26" fill="#38bdf8" font-size="5">25k</text>
       <circle cx="0" cy="0" r="2.5" fill="#38bdf8" />
-      <text x="4" y="-3" fill="#38bdf8" font-size="6" font-weight="bold">SCEL</text>
+      <text id="label-centro" x="4" y="-3" fill="#38bdf8" font-size="6" font-weight="bold">SCEL</text>
       <g id="capa-aviones"></g>
     </svg>
     <div class="leyenda">
@@ -221,10 +245,32 @@
 
   <script>
     const WORKER = "https://radar-bridge.miguelcidyevenes.workers.dev";
-    const LAT0 = -33.3930;
-    const LON0 = -70.7858;
     const RADIO_NM = 54;
     const ALT_MAX = 18000;
+
+    // Configuración de aeropuertos disponibles
+    const AEROPUERTOS = {
+      SCEL: {
+        nombreCorto: "Santiago (SCL)",
+        codigo: "SCEL",
+        lat: -33.3930,
+        lon: -70.7858,
+        elevacionFt: 1555,
+        umbralAproxFt: 5500,
+        umbralFinalFt: 4500
+      },
+      SCIE: {
+        nombreCorto: "Concepción (CCP)",
+        codigo: "SCIE",
+        lat: -36.7727,
+        lon: -73.0631,
+        elevacionFt: 26,
+        umbralAproxFt: 4500,
+        umbralFinalFt: 3000
+      }
+    };
+
+    let aptActual = AEROPUERTOS.SCEL;
 
     const AEROLINEAS = {
       LAN: "LATAM Airlines", LXP: "LATAM Express", LPE: "LATAM Perú",
@@ -250,12 +296,26 @@
     let audioCtx = null;
     const notificados = new Set();
 
-    // Estado de selección y caché de rutas
     let hexSeleccionado = null;
     let ultimosArr = [];
     let ultimosDep = [];
     const cacheRutas = new Map();
     const rutasEnCurso = new Set();
+
+    function cambiarAeropuerto() {
+      const sel = document.getElementById("select-aeropuerto").value;
+      aptActual = AEROPUERTOS[sel] || AEROPUERTOS.SCEL;
+      document.getElementById("label-centro").textContent = aptActual.codigo;
+      hexSeleccionado = null;
+      notificados.clear();
+      ultimosArr = [];
+      ultimosDep = [];
+      document.getElementById("estado").textContent = "Cambiando...";
+      document.getElementById("capa-aviones").innerHTML = "";
+      document.getElementById("list-arr").innerHTML = `<div class="vacio">Buscando llegadas en ${aptActual.nombreCorto}...</div>`;
+      document.getElementById("list-dep").innerHTML = `<div class="vacio">Buscando salidas en ${aptActual.nombreCorto}...</div>`;
+      actualizar();
+    }
 
     function seleccionarVuelo(hex) {
       hexSeleccionado = (hexSeleccionado === hex) ? null : hex;
@@ -326,8 +386,8 @@
     }
 
     function coordsAKm(lat, lon) {
-      const dy = -(lat - LAT0) * 111.32;
-      const dx = (lon - LON0) * 111.32 * Math.cos(LAT0 * Math.PI / 180);
+      const dy = -(lat - aptActual.lat) * 111.32;
+      const dx = (lon - aptActual.lon) * 111.32 * Math.cos(aptActual.lat * Math.PI / 180);
       const dist = Math.sqrt(dx * dx + dy * dy);
       return { dx, dy, dist };
     }
@@ -343,7 +403,7 @@
     function mapear(a, esArr) {
       const pos = coordsAKm(a.lat, a.lon);
       const tierra = a.alt_baro === "ground";
-      const alt = tierra ? 1555 : a.alt_baro;
+      const alt = tierra ? aptActual.elevacionFt : a.alt_baro;
       const vuelo = (a.flight || a.r || "SIN ID").trim();
       const mod = a.t ? (MODELOS[a.t.toUpperCase()] || a.t) : "Aeronave";
       const rutaInfo = cacheRutas.get(vuelo);
@@ -352,8 +412,8 @@
         buscarRutaVuelo(vuelo);
       }
 
-      const origen = rutaInfo ? rutaInfo.orig : (esArr ? "En ruta" : "Santiago (SCL)");
-      const destino = rutaInfo ? rutaInfo.dest : (esArr ? "Santiago (SCL)" : "En ascenso");
+      const origen = rutaInfo ? rutaInfo.orig : (esArr ? "En ruta" : aptActual.nombreCorto);
+      const destino = rutaInfo ? rutaInfo.dest : (esArr ? aptActual.nombreCorto : "En ascenso");
 
       return {
         hex: a.hex,
@@ -383,7 +443,7 @@
         let col = colorTipo;
         if (sel) col = "#38bdf8";
         else if (v.tierra) col = "#a855f7";
-        else if (colorTipo === "#22c55e" && v.dist < 15 && v.alt < 4500) col = "#ef4444";
+        else if (colorTipo === "#22c55e" && v.dist < 15 && v.alt < aptActual.umbralFinalFt) col = "#ef4444";
 
         const escala = sel ? 1.5 : 1;
         html += `<g transform="translate(${v.dx.toFixed(1)}, ${v.dy.toFixed(1)})" style="cursor:pointer" onclick="seleccionarVuelo('${v.hex}')">`;
@@ -399,7 +459,6 @@
     }
 
     function renderizarTodo() {
-      // Ordenar para que el avión seleccionado se dibuje encima de los demás
       const arrOrd = [...ultimosArr].sort((a, b) => (a.hex === hexSeleccionado ? 1 : -1));
       const depOrd = [...ultimosDep].sort((a, b) => (a.hex === hexSeleccionado ? 1 : -1));
 
@@ -414,11 +473,11 @@
         listArr.innerHTML = `<div class="vacio">Sin vuelos en aproximación</div>`;
       } else {
         listArr.innerHTML = ultimosArr.map(v => {
-          const final = !v.tierra && v.dist < 15 && v.alt < 4500;
+          const final = !v.tierra && v.dist < 15 && v.alt < aptActual.umbralFinalFt;
           const sel = (v.hex === hexSeleccionado) ? "seleccionada" : "";
           const cls = v.tierra ? "pista" : (final ? "final" : "");
           const tag = v.tierra ? `🟣 EN PISTA (${v.vel} kts)` : (final ? `🔴 EN FINAL (${v.vs} ft/m)` : `🟢 DESCENDIENDO (${v.vs} ft/m)`);
-          const altTxt = v.tierra ? "1.555 ft (Pista)" : `${v.alt.toLocaleString()} ft (${v.altM} m)`;
+          const altTxt = v.tierra ? `${aptActual.elevacionFt.toLocaleString()} ft (Pista)` : `${v.alt.toLocaleString()} ft (${v.altM} m)`;
           return `
             <div class="tarjeta ${cls} ${sel}" onclick="seleccionarVuelo('${v.hex}')">
               <div class="info">
@@ -441,7 +500,7 @@
       } else {
         listDep.innerHTML = ultimosDep.map(v => {
           const sel = (v.hex === hexSeleccionado) ? "seleccionada" : "";
-          const tag = (v.dist < 12 && v.alt < 5500) ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
+          const tag = (v.dist < 12 && v.alt < aptActual.umbralAproxFt) ? "🟠 RECIÉN DESPEGADO" : "🟡 ASCENDIENDO";
           return `
             <div class="tarjeta despegue ${sel}" onclick="seleccionarVuelo('${v.hex}')">
               <div class="info">
@@ -461,10 +520,14 @@
 
     async function actualizar() {
       const est = document.getElementById("estado");
+      const aptConsulta = aptActual.codigo;
       try {
-        const res = await fetch(`${WORKER}?lat=${LAT0}&lon=${LON0}&dist=${RADIO_NM}&_=${Date.now()}`);
+        const res = await fetch(`${WORKER}?lat=${aptActual.lat}&lon=${aptActual.lon}&dist=${RADIO_NM}&_=${Date.now()}`);
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
+
+        // Evitar mezclar resultados si el usuario cambió de aeropuerto mientras cargaba
+        if (aptConsulta !== aptActual.codigo) return;
 
         const hora = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
         est.textContent = "🟢 " + hora;
@@ -476,42 +539,4 @@
         });
 
         ultimosArr = activos
-          .filter(a => a.alt_baro === "ground" || (a.baro_rate || 0) < -150 || (a.alt_baro < 5500 && (a.baro_rate || 0) <= 200))
-          .map(a => mapear(a, true))
-          .sort((a, b) => a.dist - b.dist);
-
-        ultimosDep = activos
-          .filter(a => a.alt_baro !== "ground" && (a.baro_rate || 0) > 250)
-          .map(a => mapear(a, false))
-          .sort((a, b) => a.dist - b.dist);
-
-        let sonar = false;
-        const enFinal = new Set();
-        ultimosArr.forEach(v => {
-          const final = !v.tierra && v.dist < 15 && v.alt < 4500;
-          if (final || v.tierra) {
-            enFinal.add(v.hex);
-            if (!notificados.has(v.hex)) {
-              notificados.add(v.hex);
-              sonar = true;
-            }
-          }
-        });
-
-        for (const h of notificados) {
-          if (!enFinal.has(h)) notificados.delete(h);
-        }
-        if (sonar) sonarChime();
-
-        renderizarTodo();
-
-      } catch (e) {
-        est.textContent = "⚠️ " + e.message;
-      }
-    }
-
-    actualizar();
-    setInterval(actualizar, 10000);
-  </script>
-</body>
-</html>
+          .filter(a => a.alt_baro === "ground" || (a.baro_rate || 0) < -150 || (a.alt_baro < aptActual.umbralAproxFt && (a.baro_rate || 0) <= 2
