@@ -230,7 +230,11 @@
       </div>
     </section>
   </main>
-
-  <script src="app.js?v=19"></script>
+    <script>
+    window.onerror = function(msg) {
+      document.getElementById("estado").textContent = "ErrJS: " + msg;
+    };
+  </script>
+  <script src="app.js?v=20" onerror="document.getElementById('estado').textContent='No encuentra app.js'"></script>
 </body>
 </html>
