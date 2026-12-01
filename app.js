@@ -22,7 +22,7 @@ var AEROPUERTOS = {
     umbralFinalFt: 3500
   },
   SCIE: {
-    nombreCorto: "Concepción (CCP)",
+    nombreCorto: "Concepcion (CCP)",
     codigo: "SCIE",
     lat: -36.7727,
     lon: -73.0631,
@@ -53,10 +53,10 @@ var AEROPUERTOS = {
 var aptActual = AEROPUERTOS.SCEL;
 
 var AEROLINEAS = {
-  LAN: "LATAM Airlines", LXP: "LATAM Express", LPE: "LATAM Perú",
+  LAN: "LATAM Airlines", LXP: "LATAM Express", LPE: "LATAM Peru",
   LAE: "LATAM Cargo", TAM: "LATAM Brasil", SKU: "SKY Airline",
-  SKX: "SKY Perú", JAT: "JetSMART", JES: "JetSMART Arg",
-  JAP: "JetSMART Perú", DAP: "Aerovías DAP", ARG: "Aerolíneas Arg",
+  SKX: "SKY Peru", JAT: "JetSMART", JES: "JetSMART Arg",
+  JAP: "JetSMART Peru", DAP: "Aerovias DAP", ARG: "Aerolineas Arg",
   AVA: "Avianca", CMP: "Copa Airlines", AAL: "American",
   DAL: "Delta", UAL: "United", IBE: "Iberia",
   AFR: "Air France", KLM: "KLM", BAW: "British Airways",
@@ -155,11 +155,11 @@ function alternarAudio() {
       audioCtx = new AC();
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
-    btn.textContent = "🔊 Alerta ON";
+    btn.textContent = "SONIDO ON";
     btn.classList.add("activo");
     sonarChime();
   } else {
-    btn.textContent = "🔇 Alerta";
+    btn.textContent = "Alerta";
     btn.classList.remove("activo");
   }
 }
@@ -191,7 +191,7 @@ function getAero(vuelo, rutaInfo) {
   if (rutaInfo && rutaInfo.aero) return rutaInfo.aero;
   var p = vuelo.slice(0, 3).toUpperCase();
   if (AEROLINEAS[p]) return AEROLINEAS[p];
-  if (vuelo.indexOf("CC-") === 0) return "Aviación Civil";
+  if (vuelo.indexOf("CC-") === 0) return "Aviacion Civil";
   return "Vuelo Privado";
 }
 
@@ -241,8 +241,6 @@ function dibujarRadar(lista, colorTipo) {
     else if (colorTipo === "#22c55e" && v.dist < 15 && v.alt < aptActual.umbralFinalFt) col = "#ef4444";
 
     var escala = sel ? 1.5 : 1;
-
-    // Proyección a 3 minutos para que sea claramente visible en escala de 100 km
     var velEfectiva = v.vel > 15 ? v.vel : 120;
     var kmEn3Min = (velEfectiva * 1.852) / 20;
     var rad = (v.rumbo * Math.PI) / 180;
@@ -250,8 +248,6 @@ function dibujarRadar(lista, colorTipo) {
     var py = -Math.cos(rad) * kmEn3Min;
 
     html += '<g transform="translate(' + v.dx.toFixed(1) + ',' + v.dy.toFixed(1) + ')" style="cursor:pointer" onclick="seleccionarVuelo(\'' + v.hex + '\')">';
-
-    // Línea de trayectoria proyectada (3 minutos)
     html += '<line x1="0" y1="0" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" stroke="' + col + '" stroke-width="' + (sel ? '1.3' : '0.9') + '" stroke-dasharray="2,1.5" opacity="0.9" />';
     html += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (sel ? '1.5' : '1.0') + '" fill="' + col + '" />';
 
@@ -283,24 +279,24 @@ function renderizarTodo() {
 
   var listArr = document.getElementById("list-arr");
   if (ultimosArr.length === 0) {
-    listArr.innerHTML = '<div class="vacio">Sin vuelos en aproximación</div>';
+    listArr.innerHTML = '<div class="vacio">Sin vuelos en aproximacion</div>';
   } else {
     listArr.innerHTML = ultimosArr.map(function(v) {
       var final = !v.tierra && v.dist < 15 && v.alt < aptActual.umbralFinalFt;
       var sel = (v.hex === hexSeleccionado) ? "seleccionada" : "";
       var cls = v.tierra ? "pista" : (final ? "final" : "");
       var tag = v.tierra
-        ? "🟣 EN PISTA (" + v.vel + " kts)"
-        : (final ? "🔴 EN FINAL (" + v.vs + " ft/m)" : "🟢 DESCENDIENDO (" + v.vs + " ft/m)");
+        ? "EN PISTA (" + v.vel + " kts)"
+        : (final ? "EN FINAL (" + v.vs + " ft/m)" : "DESCENDIENDO (" + v.vs + " ft/m)");
       var altTxt = v.tierra
         ? aptActual.elevacionFt.toLocaleString() + " ft (Pista)"
         : v.alt.toLocaleString() + " ft (" + v.altM + " m)";
 
       return '<div class="tarjeta ' + cls + ' ' + sel + '" onclick="seleccionarVuelo(\'' + v.hex + '\')">' +
         '<div class="info">' +
-          '<h3>' + v.vuelo + ' <span class="aero">· ' + v.aero + '</span></h3>' +
-          '<div class="ruta">📍 ' + v.origen + ' <span class="flecha">➔</span> ' + v.destino + '</div>' +
-          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' · ' + v.vel + ' kts · Rumbo ' + Math.round(v.rumbo) + '°</div>' +
+          '<h3>' + v.vuelo + ' <span class="aero">- ' + v.aero + '</span></h3>' +
+          '<div class="ruta">' + v.origen + ' -> ' + v.destino + '</div>' +
+          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' - ' + v.vel + ' kts - Rumbo ' + Math.round(v.rumbo) + ' deg</div>' +
           '<span class="badge">' + tag + '</span>' +
         '</div>' +
         '<div class="tel">' +
@@ -318,19 +314,19 @@ function renderizarTodo() {
     listDep.innerHTML = ultimosDep.map(function(v) {
       var sel = (v.hex === hexSeleccionado) ? "seleccionada" : "";
       var tag = (v.dist < 12 && v.alt < aptActual.umbralAproxFt)
-        ? "🟠 RECIÉN DESPEGADO"
-        : "🟡 ASCENDIENDO";
+        ? "RECIEN DESPEGADO"
+        : "ASCENDIENDO";
 
       return '<div class="tarjeta despegue ' + sel + '" onclick="seleccionarVuelo(\'' + v.hex + '\')">' +
         '<div class="info">' +
-          '<h3>' + v.vuelo + ' <span class="aero">· ' + v.aero + '</span></h3>' +
-          '<div class="ruta">📍 ' + v.origen + ' <span class="flecha">➔</span> ' + v.destino + '</div>' +
-          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' · ' + v.vel + ' kts · Rumbo ' + Math.round(v.rumbo) + '°</div>' +
+          '<h3>' + v.vuelo + ' <span class="aero">- ' + v.aero + '</span></h3>' +
+          '<div class="ruta">' + v.origen + ' -> ' + v.destino + '</div>' +
+          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' - ' + v.vel + ' kts - Rumbo ' + Math.round(v.rumbo) + ' deg</div>' +
           '<span class="badge">' + tag + ' (+' + v.vs + ' ft/m)</span>' +
         '</div>' +
         '<div class="tel">' +
           '<div class="dist">' + v.dist.toFixed(1) + ' km</div>' +
-          '<div class="alt">' + v.alt.toLocaleString() + ' ft (' + v.altM + " m)</div>' +
+          '<div class="alt">' + v.alt.toLocaleString() + ' ft (' + v.altM + ' m)</div>' +
         '</div>' +
       '</div>';
     }).join("");
@@ -344,6 +340,7 @@ async function actualizar() {
   var timer = setTimeout(function() { ctrl.abort(); }, 7000);
 
   try {
+    est.textContent = "Conectando...";
     var url = WORKER + "?lat=" + aptActual.lat + "&lon=" + aptActual.lon + "&dist=" + RADIO_NM + "&_=" + Date.now();
     var res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
     clearTimeout(timer);
@@ -353,12 +350,12 @@ async function actualizar() {
     if (aptConsulta !== aptActual.codigo) return;
 
     if (data.error) {
-      est.textContent = "🟡 Reintentando...";
+      est.textContent = "Reintentando...";
       return;
     }
 
     var hora = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    est.textContent = "🟢 " + hora;
+    est.textContent = "EN VIVO " + hora;
 
     var activos = (data.ac || []).filter(function(a) {
       if (!a.lat || !a.lon) return false;
@@ -404,9 +401,10 @@ async function actualizar() {
 
   } catch (e) {
     clearTimeout(timer);
-    est.textContent = e.name === "AbortError" ? "⚠️ Sin resp. Worker" : "⚠️ " + e.message;
+    est.textContent = e.name === "AbortError" ? "Sin resp. Worker" : "Error: " + e.message;
   }
 }
 
 actualizar();
 setInterval(actualizar, 15000);
+            
