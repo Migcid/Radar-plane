@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radar Aéreo Multi-Aeropuerto v12</title>
+  <title>Radar Aéreo Multi-Aeropuerto v13</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -184,7 +184,7 @@
 
   <header>
     <div class="titulo-grupo">
-      <h1>📡 RADAR</h1>
+      <h1>📡 RADAR v13</h1>
       <select id="select-aeropuerto" onchange="cambiarAeropuerto()">
         <option value="SCEL">Santiago (SCL)</option>
         <option value="SCIE">Concepción (CCP)</option>
@@ -248,7 +248,6 @@
     const RADIO_NM = 54;
     const ALT_MAX = 18000;
 
-    // Configuración de aeropuertos disponibles
     const AEROPUERTOS = {
       SCEL: {
         nombreCorto: "Santiago (SCL)",
@@ -310,7 +309,7 @@
       notificados.clear();
       ultimosArr = [];
       ultimosDep = [];
-      document.getElementById("estado").textContent = "Cambiando...";
+      document.getElementById("estado").textContent = "Conectando...";
       document.getElementById("capa-aviones").innerHTML = "";
       document.getElementById("list-arr").innerHTML = `<div class="vacio">Buscando llegadas en ${aptActual.nombreCorto}...</div>`;
       document.getElementById("list-dep").innerHTML = `<div class="vacio">Buscando salidas en ${aptActual.nombreCorto}...</div>`;
@@ -521,13 +520,25 @@
     async function actualizar() {
       const est = document.getElementById("estado");
       const aptConsulta = aptActual.codigo;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+
       try {
-        const res = await fetch(`${WORKER}?lat=${aptActual.lat}&lon=${aptActual.lon}&dist=${RADIO_NM}&_=${Date.now()}`);
+        est.textContent = "Conectando...";
+        const res = await fetch(`${WORKER}?lat=${aptActual.lat}&lon=${aptActual.lon}&dist=${RADIO_NM}&_=${Date.now()}`, {
+          cache: "no-store",
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
 
-        // Evitar mezclar resultados si el usuario cambió de aeropuerto mientras cargaba
         if (aptConsulta !== aptActual.codigo) return;
+
+        if (data.error) {
+          est.textContent = "🟡 Red ocupada";
+          return;
+        }
 
         const hora = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
         est.textContent = "🟢 " + hora;
@@ -535,8 +546,4 @@
         const activos = (data.ac || []).filter(a => {
           if (!a.lat || !a.lon) return false;
           if (a.alt_baro === "ground") return (a.gs || 0) > 15;
-          return typeof a.alt_baro === "number" && a.alt_baro <= ALT_MAX;
-        });
-
-        ultimosArr = activos
-          .filter(a => a.alt_baro === "ground" || (a.baro_rate || 0) < -150 || (a.alt_baro < aptActual.umbralAproxFt && (a.baro_rate || 0) <= 2
+          return typeof a.alt_baro === "numbe
