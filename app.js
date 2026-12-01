@@ -12,12 +12,39 @@ var AEROPUERTOS = {
     umbralAproxFt: 5500,
     umbralFinalFt: 4500
   },
+  SCFA: {
+    nombreCorto: "Antofagasta (ANF)",
+    codigo: "SCFA",
+    lat: -23.4445,
+    lon: -70.4451,
+    elevacionFt: 455,
+    umbralAproxFt: 4800,
+    umbralFinalFt: 3500
+  },
   SCIE: {
     nombreCorto: "Concepción (CCP)",
     codigo: "SCIE",
     lat: -36.7727,
     lon: -73.0631,
     elevacionFt: 26,
+    umbralAproxFt: 4500,
+    umbralFinalFt: 3000
+  },
+  SCTE: {
+    nombreCorto: "Puerto Montt (PMC)",
+    codigo: "SCTE",
+    lat: -41.4389,
+    lon: -73.0940,
+    elevacionFt: 294,
+    umbralAproxFt: 4500,
+    umbralFinalFt: 3200
+  },
+  SCCI: {
+    nombreCorto: "Punta Arenas (PUQ)",
+    codigo: "SCCI",
+    lat: -53.0026,
+    lon: -70.8546,
+    elevacionFt: 139,
     umbralAproxFt: 4500,
     umbralFinalFt: 3000
   }
@@ -42,7 +69,7 @@ var MODELOS = {
   A321: "Airbus A321", A21N: "Airbus A321neo", B738: "Boeing 737-800",
   B38M: "Boeing 737 MAX", B763: "Boeing 767-300", B77W: "Boeing 777-300",
   B788: "Boeing 787-8", B789: "Boeing 787-9", A359: "Airbus A350-900",
-  E190: "Embraer E190", C172: "Cessna 172"
+  E190: "Embraer E190", C172: "Cessna 172", DHC6: "Twin Otter"
 };
 
 var audioOn = false;
@@ -213,11 +240,26 @@ function dibujarRadar(lista, colorTipo) {
     else if (colorTipo === "#22c55e" && v.dist < 15 && v.alt < aptActual.umbralFinalFt) col = "#ef4444";
 
     var escala = sel ? 1.5 : 1;
+
+    // Vector de proyección a 1 minuto (1 nudo = 1.852 km/h -> km en 1 min = vel * 1.852 / 60)
+    var kmEn1Min = (v.vel * 1.852) / 60;
+    var rad = (v.rumbo * Math.PI) / 180;
+    var px = Math.sin(rad) * kmEn1Min;
+    var py = -Math.cos(rad) * kmEn1Min;
+
     html += '<g transform="translate(' + v.dx.toFixed(1) + ',' + v.dy.toFixed(1) + ')" style="cursor:pointer" onclick="seleccionarVuelo(\'' + v.hex + '\')">';
+
+    // Línea de trayectoria proyectada (1 minuto)
+    if (v.vel > 20) {
+      html += '<line x1="0" y1="0" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" stroke="' + col + '" stroke-width="' + (sel ? '1.1' : '0.7') + '" stroke-dasharray="1.5,1.5" opacity="' + (sel ? '0.95' : '0.65') + '" />';
+      html += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (sel ? '1.2' : '0.8') + '" fill="' + col + '" opacity="0.8" />';
+    }
+
     if (sel) {
       html += '<circle cx="0" cy="0" r="8" fill="none" stroke="#38bdf8" stroke-width="1.2" class="anillo-pulso" />';
       html += '<circle cx="0" cy="0" r="7" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.8" />';
     }
+
     html += '<polygon points="0,-4.5 3.2,3.2 0,1.5 -3.2,3.2" fill="' + col + '" transform="rotate(' + v.rumbo + ') scale(' + escala + ')" />';
     html += '<text x="5" y="2" fill="' + (sel ? '#38bdf8' : '#f8fafc') + '" font-size="' + (sel ? '6.8' : '5.5') + '" font-weight="bold">' + v.vuelo + '</text>';
     html += '</g>';
@@ -258,7 +300,7 @@ function renderizarTodo() {
         '<div class="info">' +
           '<h3>' + v.vuelo + ' <span class="aero">· ' + v.aero + '</span></h3>' +
           '<div class="ruta">📍 ' + v.origen + ' <span class="flecha">➔</span> ' + v.destino + '</div>' +
-          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' · ' + v.vel + ' kts</div>' +
+          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' · ' + v.vel + ' kts · Rumbo ' + Math.round(v.rumbo) + '°</div>' +
           '<span class="badge">' + tag + '</span>' +
         '</div>' +
         '<div class="tel">' +
@@ -283,7 +325,7 @@ function renderizarTodo() {
         '<div class="info">' +
           '<h3>' + v.vuelo + ' <span class="aero">· ' + v.aero + '</span></h3>' +
           '<div class="ruta">📍 ' + v.origen + ' <span class="flecha">➔</span> ' + v.destino + '</div>' +
-          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' · ' + v.vel + ' kts</div>' +
+          '<div class="det">' + v.mod + (v.mat ? ' (' + v.mat + ')' : '') + ' · ' + v.vel + ' kts · Rumbo ' + Math.round(v.rumbo) + '°</div>' +
           '<span class="badge">' + tag + ' (+' + v.vs + ' ft/m)</span>' +
         '</div>' +
         '<div class="tel">' +
@@ -369,4 +411,3 @@ async function actualizar() {
 
 actualizar();
 setInterval(actualizar, 10000);
-                                          
