@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radar Aéreo v15</title>
+  <title>Radar Aéreo Chile v16</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -78,7 +78,7 @@
       border: 1px solid #334155;
       border-radius: 8px;
       padding: 5px 8px;
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       display: flex;
       justify-content: space-around;
     }
@@ -169,10 +169,13 @@
 
   <header>
     <div class="titulo-grupo">
-      <h1>📡 RADAR v15</h1>
+      <h1>📡 RADAR v16</h1>
       <select id="select-aeropuerto" onchange="cambiarAeropuerto()">
         <option value="SCEL">Santiago (SCL)</option>
+        <option value="SCFA">Antofagasta (ANF)</option>
         <option value="SCIE">Concepción (CCP)</option>
+        <option value="SCTE">Puerto Montt (PMC)</option>
+        <option value="SCCI">Punta Arenas (PUQ)</option>
       </select>
     </div>
     <div class="controles">
@@ -228,7 +231,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
-
