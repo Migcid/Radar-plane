@@ -1,6 +1,6 @@
 var WORKER = "https://radar-bridge.miguelcidyevenes.workers.dev";
 var RADIO_NM = 54;
-var ALT_MAX = 18000;
+var ALT_MAX = 22000;
 
 var AEROPUERTOS = {
   SCEL: {
@@ -9,7 +9,7 @@ var AEROPUERTOS = {
     lat: -33.3930,
     lon: -70.7858,
     elevacionFt: 1555,
-    umbralAproxFt: 5500,
+    umbralAproxFt: 6000,
     umbralFinalFt: 4500
   },
   SCFA: {
@@ -18,7 +18,7 @@ var AEROPUERTOS = {
     lat: -23.4445,
     lon: -70.4451,
     elevacionFt: 455,
-    umbralAproxFt: 4800,
+    umbralAproxFt: 5000,
     umbralFinalFt: 3500
   },
   SCIE: {
@@ -27,7 +27,7 @@ var AEROPUERTOS = {
     lat: -36.7727,
     lon: -73.0631,
     elevacionFt: 26,
-    umbralAproxFt: 4500,
+    umbralAproxFt: 4800,
     umbralFinalFt: 3000
   },
   SCTE: {
@@ -36,7 +36,7 @@ var AEROPUERTOS = {
     lat: -41.4389,
     lon: -73.0940,
     elevacionFt: 294,
-    umbralAproxFt: 4500,
+    umbralAproxFt: 4800,
     umbralFinalFt: 3200
   },
   SCCI: {
@@ -45,7 +45,7 @@ var AEROPUERTOS = {
     lat: -53.0026,
     lon: -70.8546,
     elevacionFt: 139,
-    umbralAproxFt: 4500,
+    umbralAproxFt: 4800,
     umbralFinalFt: 3000
   }
 };
@@ -69,7 +69,8 @@ var MODELOS = {
   A321: "Airbus A321", A21N: "Airbus A321neo", B738: "Boeing 737-800",
   B38M: "Boeing 737 MAX", B763: "Boeing 767-300", B77W: "Boeing 777-300",
   B788: "Boeing 787-8", B789: "Boeing 787-9", A359: "Airbus A350-900",
-  E190: "Embraer E190", C172: "Cessna 172", DHC6: "Twin Otter"
+  E190: "Embraer E190", C172: "Cessna 172", DHC6: "Twin Otter",
+  SR22: "Cirrus SR22"
 };
 
 var audioOn = false;
@@ -214,7 +215,7 @@ function mapear(a, esArr) {
     dx: pos.dx,
     dy: pos.dy,
     dist: pos.dist,
-    rumbo: a.track || 0,
+    rumbo: a.track || a.true_heading || 0,
     vuelo: vuelo,
     aero: getAero(vuelo, rutaInfo),
     origen: origen,
@@ -241,19 +242,18 @@ function dibujarRadar(lista, colorTipo) {
 
     var escala = sel ? 1.5 : 1;
 
-    // Vector de proyección a 1 minuto (1 nudo = 1.852 km/h -> km en 1 min = vel * 1.852 / 60)
-    var kmEn1Min = (v.vel * 1.852) / 60;
+    // Proyección a 3 minutos para que sea claramente visible en escala de 100 km
+    var velEfectiva = v.vel > 15 ? v.vel : 120;
+    var kmEn3Min = (velEfectiva * 1.852) / 20;
     var rad = (v.rumbo * Math.PI) / 180;
-    var px = Math.sin(rad) * kmEn1Min;
-    var py = -Math.cos(rad) * kmEn1Min;
+    var px = Math.sin(rad) * kmEn3Min;
+    var py = -Math.cos(rad) * kmEn3Min;
 
     html += '<g transform="translate(' + v.dx.toFixed(1) + ',' + v.dy.toFixed(1) + ')" style="cursor:pointer" onclick="seleccionarVuelo(\'' + v.hex + '\')">';
 
-    // Línea de trayectoria proyectada (1 minuto)
-    if (v.vel > 20) {
-      html += '<line x1="0" y1="0" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" stroke="' + col + '" stroke-width="' + (sel ? '1.1' : '0.7') + '" stroke-dasharray="1.5,1.5" opacity="' + (sel ? '0.95' : '0.65') + '" />';
-      html += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (sel ? '1.2' : '0.8') + '" fill="' + col + '" opacity="0.8" />';
-    }
+    // Línea de trayectoria proyectada (3 minutos)
+    html += '<line x1="0" y1="0" x2="' + px.toFixed(1) + '" y2="' + py.toFixed(1) + '" stroke="' + col + '" stroke-width="' + (sel ? '1.3' : '0.9') + '" stroke-dasharray="2,1.5" opacity="0.9" />';
+    html += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (sel ? '1.5' : '1.0') + '" fill="' + col + '" />';
 
     if (sel) {
       html += '<circle cx="0" cy="0" r="8" fill="none" stroke="#38bdf8" stroke-width="1.2" class="anillo-pulso" />';
@@ -330,7 +330,7 @@ function renderizarTodo() {
         '</div>' +
         '<div class="tel">' +
           '<div class="dist">' + v.dist.toFixed(1) + ' km</div>' +
-          '<div class="alt">' + v.alt.toLocaleString() + ' ft (' + v.altM + ' m)</div>' +
+          '<div class="alt">' + v.alt.toLocaleString() + ' ft (' + v.altM + " m)</div>' +
         '</div>' +
       '</div>';
     }).join("");
@@ -341,10 +341,9 @@ async function actualizar() {
   var est = document.getElementById("estado");
   var aptConsulta = aptActual.codigo;
   var ctrl = new AbortController();
-  var timer = setTimeout(function() { ctrl.abort(); }, 6000);
+  var timer = setTimeout(function() { ctrl.abort(); }, 7000);
 
   try {
-    est.textContent = "Conectando...";
     var url = WORKER + "?lat=" + aptActual.lat + "&lon=" + aptActual.lon + "&dist=" + RADIO_NM + "&_=" + Date.now();
     var res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
     clearTimeout(timer);
@@ -354,7 +353,7 @@ async function actualizar() {
     if (aptConsulta !== aptActual.codigo) return;
 
     if (data.error) {
-      est.textContent = "🟡 Red ocupada";
+      est.textContent = "🟡 Reintentando...";
       return;
     }
 
@@ -363,7 +362,7 @@ async function actualizar() {
 
     var activos = (data.ac || []).filter(function(a) {
       if (!a.lat || !a.lon) return false;
-      if (a.alt_baro === "ground") return (a.gs || 0) > 15;
+      if (a.alt_baro === "ground") return (a.gs || 0) >= 1 && Boolean(a.flight);
       return typeof a.alt_baro === "number" && a.alt_baro <= ALT_MAX;
     });
 
@@ -410,4 +409,4 @@ async function actualizar() {
 }
 
 actualizar();
-setInterval(actualizar, 10000);
+setInterval(actualizar, 15000);
